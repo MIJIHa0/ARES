@@ -375,7 +375,7 @@ namespace EpochOfWar.Player
 
         public void ResolveBowImpact(Vector3 point, Vector2 direction, DamageResult result, WeaponData weapon)
         {
-            CombatEventBus.RaisePlayerImpact(point, direction, result, false);
+            CombatEventBus.RaiseProjectileImpact(point, direction, result);
             if (result.BlockedByShield)
             {
                 HeroCombatTime.HitstopFrames(this, 2);

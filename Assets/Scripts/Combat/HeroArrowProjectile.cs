@@ -108,9 +108,7 @@ namespace EpochOfWar.Combat
                 if (shootable != null && shootable.IsShootableActive &&
                     shootable.OnShotByHeroArrow(hit.point, direction, hero.gameObject))
                 {
-                    gameObject.SetActive(false);
-                    if (hero && hero.TryGetComponent(out CombatFeedbackDirector feedback))
-                        feedback.ShowTargetSpark(new Vector3(hit.point.x, hit.point.y, transform.position.z), direction);
+                    FinishTargetHit(hit.point, direction);
                     return;
                 }
 
@@ -118,9 +116,7 @@ namespace EpochOfWar.Combat
                 if (weakPoint != null && weakPoint.IsWeakPointActive &&
                     weakPoint.OnWeakPointTriggered(MechanismTriggerKind.CrossbowShot, hit.point, direction, hero.gameObject))
                 {
-                    gameObject.SetActive(false);
-                    if (hero && hero.TryGetComponent(out CombatFeedbackDirector feedback))
-                        feedback.ShowTargetSpark(new Vector3(hit.point.x, hit.point.y, transform.position.z), direction);
+                    FinishTargetHit(hit.point, direction);
                     return;
                 }
 
@@ -128,9 +124,7 @@ namespace EpochOfWar.Combat
                 if (mech != null && mech.CanTrigger(MechanismTriggerKind.CrossbowShot) &&
                     mech.TriggerMechanism(MechanismTriggerKind.CrossbowShot, hit.point, direction, hero.gameObject))
                 {
-                    gameObject.SetActive(false);
-                    if (hero && hero.TryGetComponent(out CombatFeedbackDirector feedback))
-                        feedback.ShowTargetSpark(new Vector3(hit.point.x, hit.point.y, transform.position.z), direction);
+                    FinishTargetHit(hit.point, direction);
                     return;
                 }
 
@@ -155,9 +149,12 @@ namespace EpochOfWar.Combat
                         continue;
                     }
                 }
-                else if (layer != groundLayer || hit.collider.isTrigger)
+                else
                 {
-                    continue;
+                    if (layer != groundLayer || hit.collider.isTrigger)
+                        continue;
+
+                    CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
                 }
 
                 gameObject.SetActive(false);
@@ -168,6 +165,14 @@ namespace EpochOfWar.Combat
             if (travelFraction < 1f)
                 gameObject.SetActive(false);
             UpdatePose();
+        }
+
+        private void FinishTargetHit(Vector2 point, Vector2 direction)
+        {
+            gameObject.SetActive(false);
+            CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+            if (hero && hero.TryGetComponent(out CombatFeedbackDirector feedback))
+                feedback.ShowTargetSpark(new Vector3(point.x, point.y, transform.position.z), direction);
         }
 
         private float AllowedTravelFraction(Vector2 position, Vector2 step)

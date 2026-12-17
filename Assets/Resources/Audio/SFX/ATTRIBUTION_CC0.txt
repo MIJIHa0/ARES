@@ -1,6 +1,6 @@
-# EpochOfWar Combat SFX — 100% CC0 1.0 Universal (Public Domain) Attribution Log
+# EpochOfWar combat sound credits
 
-All 15 combat audio files in this directory are verified Creative Commons Zero (CC0 1.0 Universal / Public Domain) recordings sourced from OpenGameArt.org (free for personal & commercial use, zero attribution required; credited here for good studio hygiene):
+The original clips below were catalogued under CC0 1.0. The weapon-specific additions have individual source and licence details in the next section.
 
 - `sfx_swing_light.wav` — RPG Sound Pack (`battle/swing2.wav`) by artisticdude (CC0)
 - `sfx_swing_heavy.wav` — Battle Sound Effects (`swish_3.wav`) by artisticdude (CC0)
@@ -22,3 +22,53 @@ All 15 combat audio files in this directory are verified Creative Commons Zero (
 - `sfx_drawbridge_drop.ogg` — 100 CC0 SFX (`slam_06.ogg`) by rubberduck (CC0) — heavy timber drawbridge crash
 - `sfx_boulder_impact.ogg` — 100 CC0 SFX (`slam_04.ogg`) by rubberduck (CC0) — heavy catapult stone impact
 - `sfx_elephant_roar.ogg` — Wikimedia Commons CC0 1.0 (`Elephant voice - trumpeting.ogg`) — genuine war elephant trumpet roar
+
+## Weapon-specific attack sounds
+
+The weapon clips are edited game mixes of existing foley and field recordings. Sources are credited below. Source audio was trimmed, filtered, pitch-adjusted, layered where indicated and given short fades for clean gameplay playback.
+
+CC0 1.0 source licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+- [SWISH] Swishes Sound Pack by artisticdude (CC0 1.0). https://opengameart.org/content/swishes-sound-pack
+- [BATTLE] Battle Sound Effects by artisticdude (CC0 1.0). https://opengameart.org/content/battle-sound-effects
+- [BLADE] 80 CC0 RPG SFX by rubberduck (CC0 1.0). https://opengameart.org/content/80-cc0-rpg-sfx
+- [IMPACT] 100 CC0 SFX by rubberduck (CC0 1.0). https://opengameart.org/content/100-cc0-sfx
+- [IMPACT2] 100 CC0 SFX #2 by rubberduck (CC0 1.0). https://opengameart.org/content/100-cc0-sfx-2
+- [KNIVES] 20 Sword Sound Effects! (Attacks and Clashes) by StarNinjas (CC0 1.0). https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+- [CROSSBOW] Crossbow sounds by HolgiB (CC BY 3.0). Uses the recorded Barnett pistol crossbow dry shot, trimmed, pitch-lowered and mixed with a CC0 wooden impact to represent the arbalest. https://opengameart.org/content/crossbow-sounds | https://creativecommons.org/licenses/by/3.0/
+- [FIREWORK] 25 CC0 Bang / Firework SFX by rubberduck (CC0 1.0). Uses recorded fireworks as historical firearm foley. https://opengameart.org/content/25-cc0-bang-firework-sfx
+
+Source files used in each mix:
+
+- sfx_swing_sword.wav: [SWISH] swish-12.wav, [BLADE] blade_01.ogg.
+- sfx_hit_sword.wav: [KNIVES] sword.1.ogg via the existing sfx_hit_flesh.ogg, [IMPACT] hit_01.ogg.
+- sfx_swing_polearm.wav: [BATTLE] swish_4.wav, [SWISH] swish-11.wav.
+- sfx_hit_polearm.wav: [IMPACT2] sfx100v2_wood_hit_02.ogg and sfx100v2_metal_hit_02.ogg.
+- sfx_swing_axe.wav: [BATTLE] swish_3.wav, [SWISH] swish-9.wav.
+- sfx_hit_axe.wav: [IMPACT] slam_02.ogg, [IMPACT2] sfx100v2_wood_hit_01.ogg and sfx100v2_metal_hit_02.ogg.
+- sfx_swing_warhammer.wav: [SWISH] swish-3.wav, [BATTLE] swish_2.wav.
+- sfx_hit_warhammer.wav: [IMPACT] slam_03.ogg, [IMPACT2] sfx100v2_metal_hit_01.ogg.
+- sfx_swing_greatsword.wav: [BATTLE] swish_2.wav, [BLADE] blade_03.ogg, [SWISH] swish-1.wav.
+- sfx_hit_greatsword.wav: [IMPACT] slam_05.ogg, [KNIVES] sword.1.ogg via the existing sfx_hit_flesh.ogg, [BLADE] blade_02.ogg.
+- sfx_hero_bow_release.wav: [BATTLE] Bow.wav, [SWISH] swish-13.wav.
+- sfx_crossbow_release.wav: [CROSSBOW] crossbow_dryshot.flac, [IMPACT2] sfx100v2_wood_hit_02.ogg.
+- sfx_arquebus_shot.wav: [FIREWORK] shot_02.ogg and cannon_03.ogg.
+- sfx_handcannon_shot.wav: [FIREWORK] cannon_02.ogg and shot_01.ogg.
+
+
+## Projectile, volley, aerial attack and transaction sounds
+
+All additions in this section are edits of sources shared under CC0 1.0. The mix uses short trims, filtering, pitch adjustments and layering on recorded material.
+
+- [RPG] RPG Sound Pack by artisticdude (CC0 1.0). https://opengameart.org/content/rpg-sound-pack
+- [BATTLE], [SWISH], [BLADE], [IMPACT] and [IMPACT2] are credited above.
+
+Source files used in each mix:
+
+- sfx_projectile_hit.wav: [IMPACT2] sfx100v2_hit_02.ogg and sfx100v2_wood_hit_02.ogg, [BATTLE] Bow.wav. A dry body thud with a brief shaft resonance.
+- sfx_projectile_shield.wav: [IMPACT2] sfx100v2_wood_hit_03.ogg and sfx100v2_metal_hit_02.ogg. A sharp wood and rivet snap.
+- sfx_projectile_terrain.wav: [IMPACT2] sfx100v2_wood_hit_01.ogg and sfx100v2_stones_01.ogg. A dry embedded shaft and grit.
+- sfx_volley_launch.wav: [BATTLE] Bow.wav and swish_4.wav. Four staggered string releases and a distant air pass.
+- sfx_jump_slash.wav: [BATTLE] swish_4.wav and swish_3.wav, [SWISH] swish-11.wav. A wide downward air slice.
+- sfx_plunge_land.wav: [IMPACT] slam_04.ogg, [IMPACT2] sfx100v2_stones_02.ogg and sfx100v2_metal_hit_01.ogg. Ground impact, slight gravel scatter and subtle armor.
+- sfx_map_coin_rattle.wav: [BLADE] item_coins_03.ogg, [RPG] inventory/coin3.wav. A small handful of coins with a trailing bounce.

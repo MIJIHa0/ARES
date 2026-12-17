@@ -1,0 +1,21 @@
+战神征途配乐与素材署名
+
+本目录包含为《战神征途》编写的配乐循环。乐器音源为 S. Christian Collins 的 GeneralUser GS v2.0.3。
+音源许可允许将其用于个人与商业音乐创作。随游戏分发的是编曲后导出的混音成品。
+音源主页 https://www.schristiancollins.com/generaluser
+许可原文 https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt
+
+文件（不含 .ogg）｜场景｜时长｜编曲
+bgm_worldmap_campaign｜主界面与世界地图｜41.74 秒｜竖琴、长笛与低弦，稀疏的定音鼓托住行旅主题
+bgm_era1_classical_battle｜温泉关｜31.74 秒｜古典军阵号角与有节制的行军鼓，进入关卡即给出节奏
+bgm_era1_alesia｜阿莱西亚｜35.56 秒｜低音簧管、拨弦与围城鼓点，强调工事内外的紧张感
+bgm_era1_boss_cannae｜坎尼会战｜34.29 秒｜三拍低鼓、压低的长号和大号，对应战象推进
+bgm_era2_medieval_battle｜奥尔良之桥｜33.10 秒｜低弦、冷冽的扬琴点音和攻城鼓，留出关卡声效的空间
+bgm_era2_acre｜阿卡要塞｜27.43 秒｜竖笛和拨弦上行，三拍重音表现攀登与火势
+bgm_era2_boss_agincourt｜阿金库尔｜27.23 秒｜疾进鼓点、低合唱与弦乐，带出雨中铁甲冲锋
+bgm_era3_constantinople｜狄奥多西城墙｜40.00 秒｜带增二度的旋律、扬琴与深鼓，表现城墙遭炮击后的张力
+bgm_era3_golden_horn｜金角湾｜37.28 秒｜静暗拨弦、簧管与偏移的鼓点，表现海湾夜战
+bgm_era3_boss_constantine｜圣罗曼努斯门终战｜40.85 秒｜低铜管唱出挽歌式主旋律，合唱与深鼓保持终局压力
+bgm_era4_boss_waterloo｜滑铁卢终战｜30.48 秒｜小军鼓、铜管号召与齐奏低弦，突出线列军团的终战氛围
+
+立体声 Ogg Vorbis，44.1 kHz。各曲按整小节闭合，场景以循环模式播放。

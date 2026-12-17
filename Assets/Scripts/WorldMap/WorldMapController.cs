@@ -163,6 +163,7 @@ namespace EpochOfWar.WorldMap
         private AudioClip pawnHopClip;
         private AudioClip forgeClangClip;
         private AudioClip coinChimeClip;
+        private AudioClip purchaseCoinClip;
 
         public WorldMapModalKind ActiveModal => activeModal;
         public RunStateService RunService => runService;
@@ -733,7 +734,7 @@ namespace EpochOfWar.WorldMap
                         {
                             if (runService.TryBuyWeapon(capturedId))
                             {
-                                PlayClip(forgeClangClip, 0.75f);
+                                PlayClip(purchaseCoinClip, 0.65f);
                                 OpenBlacksmithModal(postBossShopActive);
                             }
                             else ShowToast(LocalizationService.Get("worldmap.blacksmith.no_gold"));
@@ -750,7 +751,7 @@ namespace EpochOfWar.WorldMap
                             {
                                 if (runService.TryUpgradeWeapon(capturedId))
                                 {
-                                    PlayClip(forgeClangClip, 0.8f);
+                                    PlayClip(purchaseCoinClip, 0.65f);
                                     OpenBlacksmithModal(postBossShopActive);
                                 }
                                 else ShowToast(LocalizationService.Get("worldmap.blacksmith.no_gold"));
@@ -2065,6 +2066,7 @@ namespace EpochOfWar.WorldMap
             pawnHopClip = CreateToneBurst("PawnHop", 0.07f, 210f, 120f, noiseMix: 0.25f);
             forgeClangClip = CreateToneBurst("ForgeClang", 0.24f, 1180f, 820f, noiseMix: 0.15f);
             coinChimeClip = CreateToneBurst("CoinChime", 0.16f, 1620f, 2140f, noiseMix: 0.05f);
+            purchaseCoinClip = Resources.Load<AudioClip>("Audio/SFX/sfx_map_coin_rattle");
         }
 
         private void PlayClip(AudioClip clip, float volume)

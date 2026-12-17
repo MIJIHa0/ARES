@@ -243,6 +243,8 @@ namespace EpochOfWar.Combat
                 var initialVelocity = new Vector2((target.x - origin.x) / flightTime, launchY);
                 arrow.Launch(origin, initialVelocity, target.y, fireArrowFrames, waterShockwaveStrength,
                     volleyWeapon, volley.Source, volley.HasExplicitTargetElevation, volley.WaveTargets);
+                if (volleyArrowIndex == 0)
+                    CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
                 return true;
             }
 

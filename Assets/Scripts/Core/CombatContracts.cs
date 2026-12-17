@@ -187,6 +187,7 @@ namespace EpochOfWar.Core
         public static event Action<Vector3, Vector2, DamageResult, bool> OnPlayerImpact;
         public static event Action<Vector2, int> OnHeroHurt;
         public static event Action<CombatSound> OnCombatSound;
+        public static event Action<CombatSound, WeaponData> OnAttackSound;
         public static event Action<string> OnToast;
         public static event Action<Vector3, int> OnQuiverPickedUp;
         public static event Action OnCheckpointRested;
@@ -208,13 +209,37 @@ namespace EpochOfWar.Core
         public static void RaiseHeroAimedArrowReleased(GameObject hero, Vector3 origin, Vector2 direction,
             WeaponData weapon, Sprite[] frames) => OnHeroAimedArrowReleased?.Invoke(hero, origin, direction, weapon, frames);
 
-        public static void RaisePlayerImpact(Vector3 position, Vector2 direction, DamageResult result, bool heavy)
+        public static void RaisePlayerImpact(Vector3 position, Vector2 direction, DamageResult result, bool heavy) =>
+            RaisePlayerImpact(position, direction, result, heavy, null);
+
+        public static void RaisePlayerImpact(Vector3 position, Vector2 direction, DamageResult result, bool heavy,
+            WeaponData weapon)
         {
-            if (result.Applied || result.BlockedByShield)
+            CombatSound sound = result.BlockedByShield ? CombatSound.ShieldClang :
+                heavy ? CombatSound.HitHeavy : CombatSound.HitFlesh;
+            RaiseImpact(position, direction, result, heavy, weapon, sound, showFeedback: true);
+        }
+
+        public static void RaiseProjectileImpact(Vector3 position, Vector2 direction, DamageResult result,
+            bool showFeedback = true)
+        {
+            CombatSound sound = result.BlockedByShield ? CombatSound.ProjectileShield : CombatSound.ProjectileHit;
+            RaiseImpact(position, direction, result, false, null, sound, showFeedback);
+        }
+
+        private static void RaiseImpact(Vector3 position, Vector2 direction, DamageResult result, bool heavy,
+            WeaponData weapon, CombatSound sound, bool showFeedback)
+        {
+            if (!result.Applied && !result.BlockedByShield)
+                return;
+
+            if (showFeedback)
                 OnPlayerImpact?.Invoke(position, direction, result, heavy);
+            RaiseAttackSound(sound, weapon);
         }
         public static void RaiseHeroHurt(Vector2 direction, int amount) => OnHeroHurt?.Invoke(direction, amount);
         public static void RaiseCombatSound(CombatSound sound) => OnCombatSound?.Invoke(sound);
+        public static void RaiseAttackSound(CombatSound sound, WeaponData weapon) => OnAttackSound?.Invoke(sound, weapon);
         public static void RaiseToast(string message) => OnToast?.Invoke(message);
         public static void RaiseQuiverPickedUp(Vector3 position, int arrows) => OnQuiverPickedUp?.Invoke(position, arrows);
         public static void RaiseCheckpointRested() => OnCheckpointRested?.Invoke();
@@ -244,6 +269,7 @@ namespace EpochOfWar.Core
             OnPlayerImpact = null;
             OnHeroHurt = null;
             OnCombatSound = null;
+            OnAttackSound = null;
             OnToast = null;
             OnQuiverPickedUp = null;
             OnCheckpointRested = null;

@@ -724,6 +724,8 @@ namespace EpochOfWar.Tests.EditMode
             SetField(relay, "trenchArcherSquads", new[] { offscreenSquad.transform });
             Invoke(relay, "OnDisable");
             Invoke(relay, "OnEnable");
+            var sounds = new List<CombatSound>();
+            CombatEventBus.OnCombatSound += sounds.Add;
             try
             {
                 for (int wave = 0; wave < 3; wave++)
@@ -731,6 +733,8 @@ namespace EpochOfWar.Tests.EditMode
                     NavalArcherVolleyBus.RequestVolley(origin, true, target, source, RecurveBowId,
                         arrowsPerShip: 3, explicitElevation: true, scheduledWave: true);
                     Invoke(relay, "AdvanceVolley", Time.timeAsDouble + 1d);
+                    Assert.That(sounds.Count, Is.EqualTo(wave + 1));
+                    Assert.That(sounds[wave], Is.EqualTo(CombatSound.VolleyLaunch));
                 }
                 var pool = (GameObject)Field(relay, "arrowRoot");
                 Assert.That(pool, Is.Not.Null);
@@ -749,6 +753,7 @@ namespace EpochOfWar.Tests.EditMode
             }
             finally
             {
+                CombatEventBus.OnCombatSound -= sounds.Add;
                 Invoke(relay, "OnDisable");
                 Invoke(relay, "OnDestroy");
             }

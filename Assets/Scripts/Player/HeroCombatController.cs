@@ -292,7 +292,6 @@ namespace EpochOfWar.Player
             ClearAttackInput();
             BeginSwing();
             movement.StopComboLunge();
-            PlaySwingSound(true);
             int jumpLen = animator.GetClipLength(HeroAnimClip.JumpAttack);
             int descentEnd = jumpLen >= 8 ? (jumpLen / 2 - 1) : -1;
             CurrentState = HeroCombatState.JumpAttack;
@@ -301,6 +300,7 @@ namespace EpochOfWar.Player
             animator.SetFacingRight(movement.FacingRight);
             animator.PlayClip(HeroAnimClip.JumpAttack, descentEnd > 0, 0, descentEnd);
             movement.ApplyImpulseVelocity(Vector2.down * plungeSpeed);
+            CombatEventBus.RaiseCombatSound(CombatSound.JumpSlash);
         }
 
         private int BowReleaseFrame =>
@@ -320,7 +320,7 @@ namespace EpochOfWar.Player
             WeaponData rangedWeapon = GetEquippedRangedWeapon();
             CombatEventBus.RaiseHeroAimedArrowReleased(gameObject, GetBowOrigin(), direction,
                 rangedWeapon, heroArrowFrames);
-            CombatEventBus.RaiseCombatSound(CombatSound.BowRelease);
+            CombatEventBus.RaiseAttackSound(CombatSound.BowRelease, rangedWeapon);
             return true;
         }
 
@@ -352,7 +352,7 @@ namespace EpochOfWar.Player
             WeaponData rangedWeapon = GetEquippedRangedWeapon();
             CombatEventBus.RaiseHeroArrowReleased(gameObject, origin, sign,
                 rangedWeapon, heroArrowFrames);
-            CombatEventBus.RaiseCombatSound(CombatSound.BowRelease);
+            CombatEventBus.RaiseAttackSound(CombatSound.BowRelease, rangedWeapon);
         }
 
         private Vector3 GetBowOrigin()
@@ -688,8 +688,8 @@ namespace EpochOfWar.Player
         private bool IsHeavySwing => equippedMelee?.motionFamily == "Heavy" ||
             (IsCombo && !HasNextComboStep) || CurrentState == HeroCombatState.JumpAttack;
 
-        private static void PlaySwingSound(bool heavy) => CombatEventBus.RaiseCombatSound(
-            heavy ? CombatSound.SwingHeavy : CombatSound.SwingLight);
+        private void PlaySwingSound(bool heavy) => CombatEventBus.RaiseAttackSound(
+            heavy ? CombatSound.SwingHeavy : CombatSound.SwingLight, equippedMelee);
 
         private int GetComboBoundary(int clipLength, int step)
         {
@@ -753,6 +753,7 @@ namespace EpochOfWar.Player
             if (!hit)
                 HeroCombatTime.Hitstop(this, rules.plungeWhiffHitstopSeconds);
             CurrentState = HeroCombatState.PlungeRecover;
+            CombatEventBus.RaiseCombatSound(CombatSound.PlungeLand);
             int jumpLen = animator.GetClipLength(HeroAnimClip.JumpAttack);
             if (jumpLen >= 8)
                 animator.PlayClip(HeroAnimClip.JumpAttack, false, jumpLen / 2, jumpLen - 1);
@@ -792,7 +793,7 @@ namespace EpochOfWar.Player
                     var shockPayload = new DamagePayload(shockDmg, 95, dir, rules.meleeKnockbackImpulse * 1.45f,
                         true, 6, 5, gameObject, true);
                     DamageResult res = dmgTarget.ApplyDamage(shockPayload);
-                    CombatEventBus.RaisePlayerImpact(col.bounds.center, dir, res, true);
+                    CombatEventBus.RaisePlayerImpact(col.bounds.center, dir, res, true, equippedMelee);
                 }
             }
         }
@@ -1036,7 +1037,7 @@ namespace EpochOfWar.Player
                 Vector3 contact = meleeHits[i].ClosestPoint(origin + swingDirection * range);
                 DamageResult result = target.ApplyDamage(payload);
                 bool heavy = IsHeavySwing;
-                CombatEventBus.RaisePlayerImpact(contact, swingDirection, result, heavy);
+                CombatEventBus.RaisePlayerImpact(contact, swingDirection, result, heavy, weapon);
                 if (data.Trial != null && vitals && (result.Applied || result.BlockedByShield))
                 {
                     float gain = weapon.fervorGainPerHit * vitals.RelicFervorGainMultiplier + bonusLaurelFervor;

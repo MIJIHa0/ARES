@@ -168,6 +168,8 @@ namespace EpochOfWar.Combat
                 Impact(now, hitWater);
                 if (hitCollider && hitCollider.gameObject.layer == enemyLayer)
                     DamageEnemy(hitCollider, new Vector2(initialVelocity.x, initialVelocity.y + Gravity * age));
+                else if (hitCollider)
+                    CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
             }
         }
 
@@ -232,8 +234,8 @@ namespace EpochOfWar.Combat
             var payload = new DamagePayload(amount, damageWeapon.poiseBreak, velocity.normalized,
                 0f, false, waveTargets != null ? 0 : damageWeapon.fervorGainPerHit, hitstop, attackSource ? attackSource : gameObject, true);
             DamageResult result = target.ApplyDamage(payload);
-            if (attackSource && attackSource.GetComponent<HeroVitalsAndFervor>())
-                CombatEventBus.RaisePlayerImpact(transform.position, payload.Direction, result, false);
+            bool showFeedback = attackSource && attackSource.GetComponent<HeroVitalsAndFervor>();
+            CombatEventBus.RaiseProjectileImpact(transform.position, payload.Direction, result, showFeedback);
         }
 
         private static bool TryGetWaterImpactPoint(Vector2 previous, ref Vector3 point)

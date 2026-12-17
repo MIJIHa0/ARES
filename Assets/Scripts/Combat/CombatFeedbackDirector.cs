@@ -41,6 +41,7 @@ namespace EpochOfWar.Combat
         private RectTransform popupLayer;
         private Canvas fallbackPopupCanvas;
         private AudioSource audioSource;
+        private readonly Dictionary<CombatSound, double> recentProjectileCues = new Dictionary<CombatSound, double>();
         private HeroVitalsAndFervor hero;
         private FervorSkillVfxBridge vfx;
         private static Sprite pixel;
@@ -97,6 +98,7 @@ namespace EpochOfWar.Combat
             CombatEventBus.OnHeroHurt += HeroHurt;
             CombatEventBus.OnHeroDied += HeroDied;
             CombatEventBus.OnCombatSound += Play;
+            CombatEventBus.OnAttackSound += Play;
             CombatEventBus.OnFervorSkillCast += SkillCast;
             CombatEventBus.OnBrazierIgnited += BrazierIgnited;
             CombatEventBus.OnQuiverPickedUp += QuiverPickedUp;
@@ -114,6 +116,7 @@ namespace EpochOfWar.Combat
             CombatEventBus.OnHeroHurt -= HeroHurt;
             CombatEventBus.OnHeroDied -= HeroDied;
             CombatEventBus.OnCombatSound -= Play;
+            CombatEventBus.OnAttackSound -= Play;
             CombatEventBus.OnFervorSkillCast -= SkillCast;
             CombatEventBus.OnBrazierIgnited -= BrazierIgnited;
             CombatEventBus.OnQuiverPickedUp -= QuiverPickedUp;
@@ -246,7 +249,6 @@ namespace EpochOfWar.Combat
             else if (result.GuardBroken)
                 message = LocalizationService.Get("combat.popup.guard_break") + " " + message;
             ShowPopup(message, position + Vector3.up * 0.5f, tint);
-            Play(block ? CombatSound.ShieldClang : heavy ? CombatSound.HitHeavy : CombatSound.HitFlesh);
         }
 
         private void HeroHurt(Vector2 direction, int amount)
@@ -370,18 +372,30 @@ namespace EpochOfWar.Combat
                 case "skill_cuihuo": Play(CombatSound.SkillEnchant); break;
                 case "skill_duanzhen": Play(CombatSound.SkillLinebreaker); break;
                 case "skill_zhanyu": Play(CombatSound.SkillAresEdict); break;
-                case "skill_ranged_shot": Play(CombatSound.NavalHorn); break;
             }
         }
 
-        private void Play(CombatSound sound)
+        private void Play(CombatSound sound) => Play(sound, null);
+
+        private void Play(CombatSound sound, WeaponData weapon)
         {
             if (!audioSource || !Application.isPlaying)
                 return;
 
-            AudioClip clip = ProceduralCombatAudio.GetClip(sound);
+            AudioClip clip = ProceduralCombatAudio.GetWeaponClip(sound, weapon);
             if (!clip)
                 return;
+
+            if (sound is CombatSound.ProjectileHit or CombatSound.ProjectileShield or CombatSound.ProjectileTerrain
+                or CombatSound.VolleyLaunch)
+            {
+                // Arrows in the same wave can land together, including waves launched by more than one crew.
+                double now = Time.unscaledTimeAsDouble;
+                if (recentProjectileCues.TryGetValue(sound, out double lastPlayed) && now - lastPlayed < 0.10d)
+                    return;
+
+                recentProjectileCues[sound] = now;
+            }
 
             // Leave headroom for swing, contact and skill cues playing together.
             float volume = sound switch
@@ -392,6 +406,12 @@ namespace EpochOfWar.Combat
                 CombatSound.HitHeavy => 0.47f,
                 CombatSound.ShieldClang => 0.42f,
                 CombatSound.BowRelease => 0.36f,
+                CombatSound.ProjectileHit => 0.46f,
+                CombatSound.ProjectileShield => 0.41f,
+                CombatSound.ProjectileTerrain => 0.26f,
+                CombatSound.VolleyLaunch => 0.43f,
+                CombatSound.JumpSlash => 0.34f,
+                CombatSound.PlungeLand => 0.31f,
                 CombatSound.NavalHorn => 0.43f,
                 CombatSound.HeroHurt => 0.45f,
                 CombatSound.HeroDeath => 0.48f,

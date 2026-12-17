@@ -1274,22 +1274,51 @@ namespace EpochOfWar.Tests.EditMode
             InvokePrivate(crew, "Awake");
             var wave = new NavalVolleyRequest(new Vector2(675f, 0f), true, new Vector2(680f, 3f),
                 5, null, "wep_e1_recurve_bow", true, true);
+            var sounds = new List<CombatSound>();
+            CombatEventBus.OnCombatSound += sounds.Add;
             try
             {
                 for (int i = 0; i < 3; i++)
                     InvokePrivate(crew, "OnVolleyRequested", wave);
 
+                Assert.That(sounds, Is.Empty);
                 for (int i = 0; i < 3; i++)
                 {
                     double start = GetPrivateField<double>(crew, "volleyStartedAt");
                     InvokePrivate(crew, "AdvanceVolley", start + 0.43d);
                     Assert.That(crew.ArrowsFiredCount, Is.EqualTo((i + 1) * 5));
+                    Assert.That(sounds.Count, Is.EqualTo(i + 1));
+                    Assert.That(sounds[i], Is.EqualTo(CombatSound.VolleyLaunch));
                 }
                 Assert.That(crew.IsFiringVolley, Is.False);
             }
             finally
             {
+                CombatEventBus.OnCombatSound -= sounds.Add;
                 InvokePrivate(crew, "OnDestroy");
+            }
+        }
+
+        [Test]
+        public void JumpSlashAndPlungeLandingRaiseSeparateCues()
+        {
+            CreateCombatHero(new Vector3(920f, 3f), out var combat, out var animator);
+            animator.jumpAttackFrames = new Sprite[12];
+            var sounds = new List<CombatSound>();
+            CombatEventBus.OnCombatSound += sounds.Add;
+            try
+            {
+                combat.TriggerJumpAttack();
+                Assert.That(combat.CurrentState, Is.EqualTo(HeroCombatState.JumpAttack));
+                Assert.That(sounds, Is.EqualTo(new[] { CombatSound.JumpSlash }));
+
+                InvokePrivate(combat, "LandPlunge");
+                Assert.That(combat.CurrentState, Is.EqualTo(HeroCombatState.PlungeRecover));
+                Assert.That(sounds, Is.EqualTo(new[] { CombatSound.JumpSlash, CombatSound.PlungeLand }));
+            }
+            finally
+            {
+                CombatEventBus.OnCombatSound -= sounds.Add;
             }
         }
 

@@ -220,6 +220,8 @@ namespace EpochOfWar.Combat
             Vector2 velocity = new Vector2((target.x - origin.x) / flightTime, launchY);
             GetArrow().Launch(origin, velocity, target.y, fireArrowFrames, shockwaveStrength,
                 weapon, volley.Source, volley.HasExplicitTargetElevation, volley.WaveTargets);
+            if (index == 0)
+                CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
         }
 
         private Camera StageCamera(float focusX)
