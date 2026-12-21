@@ -44,6 +44,38 @@ namespace EpochOfWar.Tests.EditMode
             Assert.AreEqual(expected,hit.AgainstBoss(data.GetBoss("boss_e3_constantine_xi").maxHp));
         }
 
+        [TestCase(3)]
+        [TestCase(4)]
+        public void OldMapSavesUseCurrentLocationsWithoutRerolling(int era)
+        {
+            while (run.State.eraOrder < era) Assert.True(run.AdvanceToNextEra());
+            run.SelectEraPreference(WorldMapNodeType.Merchant);
+            run.State.currentTileIndex = 5;
+            run.State.nodes[5].visited = true;
+            run.State.gold = 147;
+            run.PrepareBattleEntry(run.NextTrialStage(), 5, false);
+            run.State.fieldBatch = 2;
+            run.SetPendingBattleSuspended(true);
+            var expected = JsonUtility.FromJson<RunStateData>(JsonUtility.ToJson(run.State));
+            foreach (var node in run.State.nodes)
+            {
+                node.locationId = "old_repeated_location";
+                node.mapX = .5f;
+                node.mapY = .35f;
+            }
+            run.Save();
+            expected.savedAtUtc = run.State.savedAtUtc;
+            string before = File.ReadAllText(path);
+            var loaded = new RunStateService(data, path);
+            Assert.True(loaded.TryLoad());
+            Assert.AreEqual(JsonUtility.ToJson(expected), JsonUtility.ToJson(loaded.State));
+            Assert.AreEqual(before, File.ReadAllText(path));
+            loaded.Save();
+            expected.savedAtUtc = loaded.State.savedAtUtc;
+            Assert.True(loaded.TryLoad());
+            Assert.AreEqual(JsonUtility.ToJson(expected), JsonUtility.ToJson(loaded.State));
+        }
+
         [TestCase(3,475)]
         [TestCase(4,552)]
         public void LateCampaignTwoStagesAndReload(int era,int expected)
