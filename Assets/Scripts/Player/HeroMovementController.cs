@@ -356,12 +356,14 @@ namespace EpochOfWar.Player
                 && effector.useOneWay;
         }
 
+        public event System.Action DroppedThrough;
         private bool TryDropThrough()
         {
             if (!groundCollider || !mainCollider || droppedPlatform || !IsOneWayPlatform(groundCollider))
                 return false;
 
             droppedPlatform = groundCollider;
+            DroppedThrough?.Invoke();
             SetPlatformCollisionIgnored(true);
             canCutJump = false;
             ClearGrounding();

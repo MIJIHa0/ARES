@@ -129,7 +129,7 @@ namespace EpochOfWar.WorldMap
         private Image warSmokeFill;
         private Text langBtnLabel;
         private Text resetRunBtnLabel;
-        private Text quitBtnLabel;
+        private Text quitBtnLabel, campLabel;
 
         // Bottom location banner & toast
         private Text locationBannerLabel;
@@ -545,7 +545,11 @@ namespace EpochOfWar.WorldMap
                 CreateButton(confirm,"Back",LocalizationService.IsEnglish?"Cancel":"取消",new Vector2(175,0),new Vector2(300,60),BronzeBtn,TitleMenu);
             });
             Option("Settings","设置与按键","Settings & controls",-60,OptionsMenu);
-            Option("QuitGame","退出游戏","Quit",-155,()=>Application.Quit());
+            Option("Ferry", "\u65b0\u624b\u5f15\u5bfc", "Tutorial", -155, ()=>{
+                CampaignShell.Started=false;
+                SceneManager.LoadScene("Tutorial_Ferry");
+            });
+            Option("QuitGame","退出游戏","Quit",-240,()=>Application.Quit());
         }
         private void OpenInitialModalIfNeeded()
         {
@@ -1542,6 +1546,17 @@ namespace EpochOfWar.WorldMap
             quitBtn.anchorMin = quitBtn.anchorMax = Vector2.one;
             quitBtn.anchoredPosition = new Vector2(-318f, -118f);
             quitBtnLabel = quitBtn.GetComponentInChildren<Text>();
+            if (GameDataLoader.BalancePreview)
+            {
+                var camp=CreateButton(parent,"CampPractice","",Vector2.zero,new Vector2(162,38),BronzeBtn,()=>{
+                    if (activeModal!=WorldMapModalKind.None || isRollingOrMoving) return;
+                    CampaignShell.Started=true;
+                    SceneManager.LoadScene("Tutorial_Ferry");
+                });
+                camp.anchorMin=camp.anchorMax=Vector2.one;
+                camp.anchoredPosition=new Vector2(-462,-118);
+                campLabel=camp.GetComponentInChildren<Text>();
+            }
             GameTypography.StyleHudPixel(quitBtnLabel, 18, CreamText);
         }
 
@@ -1727,6 +1742,7 @@ namespace EpochOfWar.WorldMap
                 loadoutBtnLabel.text = LocalizationService.Get("worldmap.btn.loadout");
             if (resetRunBtnLabel)
                 resetRunBtnLabel.text = LocalizationService.Get("worldmap.btn.reset");
+            if (campLabel) campLabel.text=LocalizationService.IsEnglish?"Camp practice":"\u8425\u5730\u7ec3\u4e60";
             if (quitBtnLabel)
                 quitBtnLabel.text = LocalizationService.Get("worldmap.btn.quit");
 

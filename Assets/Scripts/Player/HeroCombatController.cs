@@ -91,6 +91,7 @@ namespace EpochOfWar.Player
         public string CurrentMeleeWeaponName => equippedMelee?.nameZh;
 
         public HeroCombatState CurrentState { get; private set; }
+        public event System.Action<IDamageable, HeroCombatState, string, bool> MeleeConnected;
         public int ComboStepCount => comboStepCount;
 
         private bool IsCombo => CurrentState >= HeroCombatState.Combo1 && CurrentState <= HeroCombatState.Combo3;
@@ -1039,6 +1040,8 @@ namespace EpochOfWar.Player
 
                 Vector3 contact = meleeHits[i].ClosestPoint(origin + swingDirection * range);
                 DamageResult result = target.ApplyDamage(payload);
+                if (result.Applied || result.BlockedByShield)
+                    MeleeConnected?.Invoke(target, CurrentState, weapon.id, IsCombo && !HasNextComboStep);
                 bool heavy = IsHeavySwing;
                 CombatEventBus.RaisePlayerImpact(contact, swingDirection, result, heavy, weapon);
                 if (data.Trial != null && vitals && (result.Applied || result.BlockedByShield))

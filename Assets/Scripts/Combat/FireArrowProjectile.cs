@@ -234,6 +234,8 @@ namespace EpochOfWar.Combat
             var payload = new DamagePayload(amount, damageWeapon.poiseBreak, velocity.normalized,
                 0f, false, waveTargets != null ? 0 : damageWeapon.fervorGainPerHit, hitstop, attackSource ? attackSource : gameObject, true);
             DamageResult result = target.ApplyDamage(payload);
+            if (result.Applied && waveTargets != null && target is FerryTarget training)
+                training.VolleyHit(attackSource);
             bool showFeedback = attackSource && attackSource.GetComponent<HeroVitalsAndFervor>();
             CombatEventBus.RaiseProjectileImpact(transform.position, payload.Direction, result, showFeedback);
         }
