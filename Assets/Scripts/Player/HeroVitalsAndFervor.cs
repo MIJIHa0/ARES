@@ -437,12 +437,15 @@ namespace EpochOfWar.Player
         public int RangedDamage(WeaponData weapon, bool volley)
         {
             EnsureInitialized();
-            if (data.Trial == null) return weapon.baseDamage;
             var run = RunStateService.Active;
             int level = run?.GetWeaponUpgradeLevel(weapon.id) ?? 0;
             float scaled = weapon.baseDamage * (1 + level * data.Weapons.blacksmithRules.damageBonusPerLevelPct)
                 * (run?.ComputeRelicRangedDamageMultiplier() ?? 1f);
-            return Mathf.Max(1, Mathf.FloorToInt(scaled * (volley ? data.Trial.volley : 1f) + 0.5f));
+            float configuredVolleyMultiplier = data.Eras?.campaignRules?.volleyDamageMultiplier ?? 0f;
+            float volleyMultiplier = data.Trial != null
+                ? data.Trial.volley
+                : Mathf.Clamp(configuredVolleyMultiplier > 0f ? configuredVolleyMultiplier : 0.35f, 0.01f, 1f);
+            return Mathf.Max(1, Mathf.FloorToInt(scaled * (volley ? volleyMultiplier : 1f) + 0.5f));
         }
 
         public bool TrySpendForRangedVolley(bool requireFervor)

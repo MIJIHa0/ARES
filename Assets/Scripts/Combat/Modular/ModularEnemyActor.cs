@@ -142,6 +142,8 @@ namespace EpochOfWar.Combat.Modular
 
         private void Awake()
         {
+            if (GameDataLoader.BalancePreview && GameDataLoader.LoadAll().GetEnemy(enemyId) is EnemyData entry)
+                maxHp = entry.maxHp;
             currentHp = Mathf.Max(1, maxHp);
             bodyCollider = GetComponent<BoxCollider2D>();
             if (!spriteRenderer)

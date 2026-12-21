@@ -211,6 +211,11 @@
       "en": "Equipped: {0}"
     },
     {
+      "key": "hud.toast.drawbridge_dash_hint",
+      "zh": "前方吊桥缺口：按 Shift 冲刺跨越，射断绳索后吊桥会落下",
+      "en": "Drawbridge gap ahead: press Shift to dash across. Shoot the rope to lower the bridge."
+    },
+    {
       "key": "hud.toast.checkpoint_lit",
       "zh": "阿瑞斯圣火已燃 · 血量与箭矢已补满 · 进度已存档",
       "en": "Sacred Flame Lit · HP & Arrows Restored · Saved"

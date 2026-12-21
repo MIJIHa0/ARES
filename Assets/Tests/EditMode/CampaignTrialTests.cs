@@ -28,6 +28,16 @@ namespace EpochOfWar.Tests.EditMode
             if (File.Exists(path)) File.Delete(path);
         }
 
+        [Test]
+        public void TrialScalesLaterEncountersAndLimitsAmmo()
+        {
+            Assert.AreEqual(8, data.Stages.heroCombatRules.maxArrows);
+            CollectionAssert.AreEqual(new[] {420, 800, 1100, 1450},
+                data.Bosses.bosses.OrderBy(b => b.eraOrder).Select(b => b.maxHp));
+            foreach (var e in data.Enemies.enemies.Concat(data.Trial.era4Enemies))
+                Assert.GreaterOrEqual(e.maxHp, new[] {0, 85, 110, 135}[e.eraOrder - 1], e.id);
+        }
+
         [TestCase(0,69)]
         [TestCase(5,82)]
         public void EdictUsesUnroundedDamage(int level, int expected)
@@ -37,7 +47,7 @@ namespace EpochOfWar.Tests.EditMode
                 data.GetFervorSkill("skill_zhanyu").damageMultiplierOfMelee;
             var hit = new DamagePayload(1,0,Vector2.zero,0,false,0,0,null,true,
                 rawSkill:d,bossFraction:data.Trial.edict);
-            Assert.AreEqual(expected,hit.AgainstBoss(data.GetBoss("boss_e3_constantine_xi").maxHp));
+            Assert.AreEqual(expected,hit.AgainstBoss(680));
         }
 
         [TestCase(3,475)]

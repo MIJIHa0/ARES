@@ -624,32 +624,30 @@ namespace EpochOfWar.Player
                 return;
 
             string current = vitals.EquippedMeleeWeaponId;
-            if (!string.IsNullOrEmpty(current) && current.StartsWith("wep_e3_", System.StringComparison.Ordinal))
+            string[] eraWeapons = !string.IsNullOrEmpty(current) && current.StartsWith("wep_e3_", System.StringComparison.Ordinal)
+                ? new[] { KilijId, PartisanId, ZweihanderId }
+                : !string.IsNullOrEmpty(current) && current.StartsWith("wep_e2_", System.StringComparison.Ordinal)
+                    ? new[] { LongswordId, HalberdId, WarhammerId }
+                    : new[] { HeroVitalsAndFervor.DefaultMeleeWeaponId, GladiusId, BronzeAxeId };
+
+            RunStateService run = RunStateService.Active;
+            var owned = new List<string>(eraWeapons.Length);
+            foreach (string id in eraWeapons)
             {
-                vitals.EquippedMeleeWeaponId = current switch
-                {
-                    KilijId => PartisanId,
-                    PartisanId => ZweihanderId,
-                    _ => KilijId
-                };
+                // A scene can be opened without a campaign service in editor previews.
+                // In that case retain the old all-weapons preview behavior.
+                if (run == null || run.OwnsWeapon(id))
+                    owned.Add(id);
             }
-            else if (!string.IsNullOrEmpty(current) && current.StartsWith("wep_e2_", System.StringComparison.Ordinal))
+            if (owned.Count == 0)
+                return;
+
+            int currentIndex = owned.IndexOf(current);
+            vitals.EquippedMeleeWeaponId = owned[(currentIndex + 1 + owned.Count) % owned.Count];
+            if (run?.State != null)
             {
-                vitals.EquippedMeleeWeaponId = current switch
-                {
-                    LongswordId => HalberdId,
-                    HalberdId => WarhammerId,
-                    _ => LongswordId
-                };
-            }
-            else
-            {
-                vitals.EquippedMeleeWeaponId = current switch
-                {
-                    HeroVitalsAndFervor.DefaultMeleeWeaponId => GladiusId,
-                    GladiusId => BronzeAxeId,
-                    _ => HeroVitalsAndFervor.DefaultMeleeWeaponId
-                };
+                run.State.equippedMeleeWeaponId = vitals.EquippedMeleeWeaponId;
+                run.Save();
             }
             RefreshWeapon();
         }

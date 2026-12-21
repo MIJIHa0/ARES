@@ -11,9 +11,11 @@ namespace EpochOfWar.Combat
         [SerializeField] private Collider2D ropeHitCollider;
         [SerializeField] private Collider2D walkableBridgeCollider;
         [SerializeField] private Collider2D raisedLeafCollider;
+        [SerializeField] private Collider2D raisedAirWallCollider;
         [SerializeField] private float raisedAngleDeg = 78f;
         [SerializeField] private float loweredAngleDeg;
         [SerializeField, Min(0f)] private float dropDurationSec = 0.55f;
+        [SerializeField, Min(1f)] private float airWallHeight = 8f;
 
         public SiegeProgress siege;
         public int slot;
@@ -27,6 +29,7 @@ namespace EpochOfWar.Combat
 
         public bool IsShootableActive => isActiveAndEnabled && bridgeLeafPivot && !ropeCut;
         public bool IsLowered { get; private set; }
+        public Collider2D RaisedAirWallCollider => raisedAirWallCollider;
 
         private void Reset()
         {
@@ -43,11 +46,18 @@ namespace EpochOfWar.Combat
         {
             if (!ropeHitCollider)
                 TryGetComponent(out ropeHitCollider);
+            EnsureRaisedAirWall();
             if (walkableBridgeCollider)
                 walkableBridgeCollider.enabled = false;
             if (raisedLeafCollider)
                 raisedLeafCollider.enabled = true;
             SetLeafAngle(raisedAngleDeg);
+        }
+
+        private void Start()
+        {
+            if (!IsLowered)
+                CombatEventBus.RaiseToast(LocalizationService.Get("hud.toast.drawbridge_dash_hint"));
         }
 
         public bool OnShotByHeroArrow(Vector2 hitPoint, Vector2 arrowDirection, GameObject shooter)
@@ -113,6 +123,8 @@ namespace EpochOfWar.Combat
         {
             IsLowered = true;
             SetLeafAngle(loweredAngleDeg);
+            if (raisedAirWallCollider)
+                raisedAirWallCollider.enabled = false;
             if (walkableBridgeCollider)
                 walkableBridgeCollider.enabled = true;
             CombatEventBus.RaiseCombatSound(GetBridgeDropSound());
@@ -136,6 +148,34 @@ namespace EpochOfWar.Combat
             Vector3 euler = bridgeLeafPivot.localEulerAngles;
             euler.z = angle;
             bridgeLeafPivot.localEulerAngles = euler;
+        }
+
+        private void EnsureRaisedAirWall()
+        {
+            if (raisedAirWallCollider || !bridgeLeafPivot || !walkableBridgeCollider)
+                return;
+
+            Transform wallTransform = new GameObject("Raised Drawbridge Air Wall").transform;
+            Transform bridgeRoot = transform.parent ? transform.parent : transform;
+            wallTransform.SetParent(bridgeRoot, true);
+            BoxCollider2D walkableBox = walkableBridgeCollider as BoxCollider2D;
+            float width = Mathf.Max(0.5f, walkableBox ? walkableBox.size.x : walkableBridgeCollider.bounds.size.x);
+            Vector3 localCenter = walkableBox
+                ? (Vector3)walkableBox.offset + Vector3.right * (walkableBox.size.x * 0.5f)
+                : bridgeLeafPivot.InverseTransformPoint(walkableBridgeCollider.bounds.center);
+            Vector3 center = bridgeLeafPivot.TransformPoint(localCenter);
+            center.y = bridgeLeafPivot.position.y + airWallHeight * 0.5f;
+            wallTransform.position = center;
+            wallTransform.rotation = Quaternion.identity;
+            wallTransform.localScale = Vector3.one;
+
+            BoxCollider2D wall = wallTransform.gameObject.AddComponent<BoxCollider2D>();
+            wall.size = new Vector2(width, airWallHeight);
+            int groundLayer = LayerMask.NameToLayer("Ground");
+            if (groundLayer >= 0)
+                wallTransform.gameObject.layer = groundLayer;
+            raisedAirWallCollider = wall;
+            raisedAirWallCollider.enabled = true;
         }
     }
 }

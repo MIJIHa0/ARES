@@ -67,7 +67,7 @@ namespace EpochOfWar.Combat
     {
         driver=hero.GetComponent<HeroAnimatorDriver>();
         var data=GameDataLoader.LoadAll();
-        var trial=JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
+        var trial=data.Trial??JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
         foreach(var a in fighters)
         {
             var id=ids[a.kind];

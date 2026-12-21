@@ -5,6 +5,7 @@
     "allowEndlessLoop": false,
     "trackSpacesPerEra": 12,
     "weightedDieFaces": [1, 2, 2, 3, 3, 4],
+    "volleyDamageMultiplier": 0.35,
     "warSmokeMax": 6,
     "warSmokeDeltaByNode": {
       "Battle": 2,

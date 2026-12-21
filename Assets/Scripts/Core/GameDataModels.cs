@@ -19,6 +19,8 @@ namespace EpochOfWar.Core
         public bool allowEndlessLoop;
         public int trackSpacesPerEra;
         public int[] weightedDieFaces;
+        // Damage multiplier applied to each target hit by one scheduled support volley.
+        public float volleyDamageMultiplier = 0.35f;
         public int warSmokeMax;
         public WarSmokeDeltaByNode warSmokeDeltaByNode;
         public NodeThresholdsPerEra nodeThresholdsPerEra;

@@ -1,4 +1,9 @@
 {
+  "maxArrows": 8,
+  "bossHp": [420, 800, 1100, 1450],
+  "minTroopHp": [0, 85, 110, 135],
+  "troopScale": 1.55,
+  "eliteScale": 1.4,
   "upgrade": 0.12,
   "hurt": 6,
   "heal": 0.25,

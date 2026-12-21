@@ -1189,7 +1189,7 @@ namespace EpochOfWar.Tests.EditMode
             try
             {
                 Assert.That(combat.TriggerBowShot(), Is.True);
-                Assert.That(hero.CurrentArrows, Is.EqualTo(11));
+                Assert.That(hero.CurrentArrows, Is.EqualTo(hero.MaxArrows - 1));
                 Assert.That(hero.Fervor.Points, Is.EqualTo(25));
                 Assert.That(driver.CurrentClip, Is.EqualTo(HeroAnimClip.RangedShot));
                 Assert.That(releases, Is.Zero);
@@ -1599,7 +1599,7 @@ namespace EpochOfWar.Tests.EditMode
             GameDataLoader.PreviewInTests = true;
             var hero = CreateHero(Vector3.zero);
             Assert.AreEqual(100, hero.CurrentHp);
-            Assert.AreEqual(12, hero.MaxArrows);
+            Assert.AreEqual(8, hero.MaxArrows);
             return hero;
         }
 

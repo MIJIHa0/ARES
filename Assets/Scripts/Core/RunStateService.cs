@@ -611,8 +611,13 @@ namespace EpochOfWar.Core
         {
             if (State == null)
                 StartNewCampaign();
+            // Never expose a zero-face result while the final encounter is pending.
+            // A stale UI query keeps the pawn in place with the last legal die face.
             if (LateTrial && State.finalPending)
-                return new DiceRollOutcome(0, State.currentTileIndex, State.currentTileIndex, string.Empty);
+            {
+                int face = State.lastRolledDie > 0 ? State.lastRolledDie : 1;
+                return new DiceRollOutcome(face, State.currentTileIndex, State.currentTileIndex, string.Empty);
+            }
             rng ??= new System.Random(unchecked(State.seed + State.rollsTaken * 7919 + Environment.TickCount));
 
             DiceRollOutcome outcome = WorldMapDiceRoller.RollNextStep(State, data?.Eras?.campaignRules, rng);
@@ -690,7 +695,8 @@ namespace EpochOfWar.Core
 
         public bool AdvanceToNextEra()
         {
-            if (State == null || State.eraOrder >= (data.Trial == null ? 3 : 4))
+            int totalEras = data?.Eras?.campaignRules?.totalEras ?? 4;
+            if (State == null || State.eraOrder >= totalEras)
                 return false;
 
             State.eraOrder++;

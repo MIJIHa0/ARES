@@ -31,7 +31,9 @@ namespace EpochOfWar.Core
             RangedWeaponId = rangedWeaponId;
             HasExplicitTargetElevation = explicitElevation;
             IsScheduledWave = scheduledWave;
-            WaveTargets = scheduledWave && GameDataLoader.BalancePreview
+            // A scheduled E volley is one support attack. Keep a target set in every
+            // build so the five arrows in a wave cannot stack on the same enemy.
+            WaveTargets = scheduledWave
                 ? new System.Collections.Generic.HashSet<int>() : null;
         }
     }

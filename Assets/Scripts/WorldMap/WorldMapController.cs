@@ -1227,8 +1227,8 @@ namespace EpochOfWar.WorldMap
             CloseActiveModal(checkSmokeTrigger: false);
             activeModal = WorldMapModalKind.EraComplete;
             int eraOrd = runService?.State?.eraOrder ?? 1;
-            // Ship Era 1 + Era 2 complete campaign loop (Era 1 -> Era 2 -> Campaign Finale; no dead-end jump into unfinished Era 3)
-            bool canAdvanceNext = eraOrd == 1 || (runService.Data.Trial != null && eraOrd < 4);
+            int totalEras = runService?.Data?.Eras?.campaignRules?.totalEras ?? 4;
+            bool canAdvanceNext = eraOrd < totalEras;
             RectTransform frame = CreateModalFrame("Era Complete Modal", new Vector2(920f, 470f));
             string titleKey = eraOrd == 1 ? "era1.complete.title" : (eraOrd == 2 ? "era2.complete.title" : "era3.complete.title");
             string bodyKey = eraOrd == 1 ? "era1.complete.body" : (eraOrd == 2 ? "era2.complete.body" : "era3.complete.body");
@@ -1243,7 +1243,8 @@ namespace EpochOfWar.WorldMap
 
             if (canAdvanceNext)
             {
-                string advBtnKey = eraOrd == 1 ? "worldmap.btn.advance_era2" : "worldmap.btn.advance_era3";
+                string advBtnKey = eraOrd == 1 ? "worldmap.btn.advance_era2" :
+                    (eraOrd == 2 ? "worldmap.btn.advance_era3" : "worldmap.btn.advance_era4");
                 CreateButton(frame, "AdvanceEra2Btn", eraOrd == 3
                     ? (LocalizationService.IsEnglish ? "Era IV" : "进入第四时代") : LocalizationService.Get(advBtnKey),
                     new Vector2(-180f, -138f), new Vector2(360f, 56f), CrimsonBtn, () =>
@@ -1278,8 +1279,9 @@ namespace EpochOfWar.WorldMap
 
         public void AdvanceIntoEra2()
         {
+            int totalEras = runService?.Data?.Eras?.campaignRules?.totalEras ?? 4;
             if (activeModal != WorldMapModalKind.EraComplete || runService?.State == null ||
-                runService.State.eraOrder >= (runService.Data.Trial != null ? 4 : 2) || !runService.State.era1Completed ||
+                runService.State.eraOrder >= totalEras || !runService.State.era1Completed ||
                 runService.State.awaitingPostBossChoice || !runService.AdvanceToNextEra())
                 return;
             CloseActiveModal(checkSmokeTrigger: false);
@@ -1363,7 +1365,7 @@ namespace EpochOfWar.WorldMap
             tooltipBody.rectTransform.anchoredPosition = new Vector2(0f, -72f);
             tooltipBody.alignment = TextAnchor.UpperLeft;
             tooltipBody.horizontalOverflow = HorizontalWrapMode.Wrap;
-            tooltipBody.verticalOverflow = VerticalWrapMode.Overflow;
+            tooltipBody.verticalOverflow = VerticalWrapMode.Truncate;
             tooltipBody.lineSpacing = 1.15f;
             GameTypography.StyleHudPixel(tooltipBody, 17, CreamText);
 
@@ -1998,7 +2000,7 @@ namespace EpochOfWar.WorldMap
             if (onClick != null)
                 btn.onClick.AddListener(() => onClick());
 
-            Text txt = CreateLabel(rect, "Label", label, Vector2.zero, size - new Vector2(44f, 8f), 20, CreamText);
+            Text txt = CreateLabel(rect, "Label", label, Vector2.zero, size - new Vector2(Mathf.Min(44f, size.x * 0.18f), 8f), 20, CreamText);
             txt.resizeTextForBestFit = true; txt.resizeTextMinSize = 13; txt.resizeTextMaxSize = 20;
             GameTypography.StyleEpicTitle(txt, 20, CreamText, bold: true);
             return rect;
@@ -2038,8 +2040,11 @@ namespace EpochOfWar.WorldMap
             RectTransform r = CreateRect(parent, name, Vector2.one * 0.5f, pos, size);
             Text txt = r.gameObject.AddComponent<Text>();
             txt.alignment = TextAnchor.MiddleCenter;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = Mathf.Min(12, fontSize);
+            txt.resizeTextMaxSize = fontSize;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
             txt.raycastTarget = false;
             txt.text = value;
             GameTypography.StyleHudPixel(txt, fontSize, color);
