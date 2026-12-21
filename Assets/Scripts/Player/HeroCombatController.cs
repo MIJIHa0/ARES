@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System.Collections.Generic;
 using EpochOfWar.Core;
@@ -91,6 +91,7 @@ namespace EpochOfWar.Player
         public string CurrentMeleeWeaponName => equippedMelee?.nameZh;
 
         public HeroCombatState CurrentState { get; private set; }
+        public event System.Action<IDamageable, HeroCombatState, string, bool> MeleeConnected;
         public int ComboStepCount => comboStepCount;
 
         private bool IsCombo => CurrentState >= HeroCombatState.Combo1 && CurrentState <= HeroCombatState.Combo3;
@@ -129,6 +130,7 @@ namespace EpochOfWar.Player
 
         private void Update()
         {
+            if(EpochOfWar.Core.CampaignShell.Paused)return;
             HeroCombatTime.Tick();
             if (!vitals)
                 TryGetComponent(out vitals);
@@ -939,6 +941,9 @@ namespace EpochOfWar.Player
             return frames[Mathf.Min(index, frames.Length - 1)];
         }
 
+        public static float EnemyReach(string family, float reach, float halfWidth) =>
+            family == "OneHand" || family == "Heavy" ? reach + halfWidth : reach;
+
         private bool SweepMelee()
         {
             WeaponData weapon = equippedMelee;
@@ -992,6 +997,14 @@ namespace EpochOfWar.Player
                 }
             }
 
+            // Blade reach begins at the forward edge of the body. Keep the inner edge at
+            // the chest for contact hits, without extending the mechanism trigger box.
+            if (heroCollider)
+            {
+                range = EnemyReach(weapon.motionFamily, range, bounds.extents.x);
+                size.x = range;
+                center = origin + swingDirection * (range * 0.5f);
+            }
             int count = Physics2D.OverlapBox(center, size, 0f, enemyFilter, meleeHits);
             if (count == 0)
             {
@@ -1040,6 +1053,8 @@ namespace EpochOfWar.Player
 
                 Vector3 contact = meleeHits[i].ClosestPoint(origin + swingDirection * range);
                 DamageResult result = target.ApplyDamage(payload);
+                if (result.Applied || result.BlockedByShield)
+                    MeleeConnected?.Invoke(target, CurrentState, weapon.id, IsCombo && !HasNextComboStep);
                 bool heavy = IsHeavySwing;
                 CombatEventBus.RaisePlayerImpact(contact, swingDirection, result, heavy, weapon);
                 if (data.Trial != null && vitals && (result.Applied || result.BlockedByShield))

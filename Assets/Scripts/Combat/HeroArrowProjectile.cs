@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using EpochOfWar.Core;
 using EpochOfWar.Player;
 using UnityEngine;
@@ -113,7 +113,11 @@ namespace EpochOfWar.Combat
                 }
 
                 IWeakPointTarget weakPoint = hit.collider.GetComponentInParent<IWeakPointTarget>();
-                if (weakPoint != null && weakPoint.IsWeakPointActive &&
+                // Body hits must not detonate a carried powder jar through the entire collider.
+                bool bodyHit=weakPoint is Modular.ModularEnemyActor carrier && !carrier.IsElite &&
+                    carrier.Tag==WeakPointTag.PowderJar && hit.point.y<hit.collider.bounds.center.y &&
+                    GameDataLoader.BalancePreview;
+                if (!bodyHit && weakPoint != null && weakPoint.IsWeakPointActive &&
                     weakPoint.OnWeakPointTriggered(MechanismTriggerKind.CrossbowShot, hit.point, direction, hero.gameObject))
                 {
                     FinishTargetHit(hit.point, direction);
@@ -137,9 +141,18 @@ namespace EpochOfWar.Combat
                         continue;
 
                     int hitstop = weapon.hitstopFrames is { Length: > 0 } ? weapon.hitstopFrames[0] : 0;
-                    var payload = new DamagePayload(hero.RangedDamage(weapon, false), weapon.poiseBreak, direction, 1f,
+                    int arrowDamage=hero.RangedDamage(weapon,false);
+                    if(target is EnemyUnitController unit && !unit.IsElite && unit.EnemyId.StartsWith("enm_e2_") && GameDataLoader.BalancePreview)
+                        arrowDamage=Mathf.Min(arrowDamage,Mathf.Max(1,unit.MaxHp-1));
+                    if(target is Modular.ModularEnemyActor regular && !regular.IsElite && regular.EnemyId.StartsWith("enm_e2_") && GameDataLoader.BalancePreview)
+                        arrowDamage=Mathf.Min(arrowDamage,Mathf.Max(1,regular.MaxHp-1));
+                    var payload = new DamagePayload(arrowDamage, weapon.poiseBreak, direction, 1f,
                         false, weapon.fervorGainPerHit, hitstop, hero.gameObject, true);
                     DamageResult result = target.ApplyDamage(payload);
+                    if(target is Modular.ModularEnemyActor soldier && soldier.EnemyId.StartsWith("enm_e2_"))
+                        Debug.Log($"ARES arrow {soldier.EnemyId} damage={result.Applied} remaining={soldier.CurrentHp}/{soldier.MaxHp}");
+                    if(target is EnemyUnitController foe && foe.EnemyId.StartsWith("enm_e2_"))
+                        Debug.Log($"ARES arrow {foe.EnemyId} damage={arrowDamage} remaining={foe.CurrentHp}/{foe.MaxHp}");
                     hero.ResolveBowImpact(new Vector3(hit.point.x, hit.point.y, transform.position.z),
                         direction, result, weapon);
 

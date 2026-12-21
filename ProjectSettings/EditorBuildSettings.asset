@@ -44,5 +44,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Era4_Boss_Waterloo.unity
     guid: 2b6da1ec1ca30814798827071e11ee27
+  - enabled: 1
+    path: Assets/Scenes/Tutorial_Ferry.unity
+    guid: 77948d1df93f6e44f859b5641804fa39
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

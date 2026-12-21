@@ -59,6 +59,10 @@ namespace EpochOfWar.Editor
             float w=Mathf.Min(width,end-x);
             var r=Art(tile,x+w/2,y-Frames(tile)[0].bounds.size.y,-3,root.transform);
             r.transform.localScale=new Vector3(w/width,1,1);
+            if(tile=="TILE_Horn_WharfDeck"){
+                r.sortingOrder=2;r.drawMode=SpriteDrawMode.Tiled;r.size=new Vector2(w,.5f);
+                r.transform.localScale=Vector3.one;r.transform.position=new Vector3(x+w/2,y,0);
+            }
         }
         root.layer=thin?11:10;
         var c=root.AddComponent<BoxCollider2D>();
@@ -247,7 +251,7 @@ namespace EpochOfWar.Editor
             progress.danger=Frames(port?"HornV2_AdmiralFireline":"E4_GroundSightline");
             if(port){
                 terrain=props;
-                const string board="HornV2_CargoShip_Deck";
+                const string board="TILE_Horn_WharfDeck";
                 Floor(board,101,108,2.5f,true);Floor(board,107,114,5,true);
                 Floor(board,163,170,5,true);Floor(board,169,176,2.5f,true);
                 Floor(board,245,252,3,true);Floor(board,263,270,3,true);

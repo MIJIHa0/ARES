@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using EpochOfWar.Combat.Modular;
 using EpochOfWar.Combat.OrleansV2;
 using EpochOfWar.Core;
@@ -167,12 +167,17 @@ namespace EpochOfWar.Combat
         private float exitPromptUntil;
 
         public EnemyUnitController TrackedElite => elite;
-        public float BossHealthRatio => cannaeBoss && cannaeBoss.IsAlive ? (float)cannaeBoss.CurrentHp / cannaeBoss.MaxHp :
+        CampaignFighter lateBoss;
+        GameObject pauseSheet, optionsSheet;
+        Text goal;
+        SiegeProgress siege;
+        CampaignField field;
+        public float BossHealthRatio => lateBoss && lateBoss.IsAlive ? (float)lateBoss.CurrentHp/lateBoss.MaxHp : cannaeBoss && cannaeBoss.IsAlive ? (float)cannaeBoss.CurrentHp / cannaeBoss.MaxHp :
             agincourtBoss && agincourtBoss.IsAlive ? (float)agincourtBoss.CurrentHp / agincourtBoss.MaxHp :
             modularElite && modularElite.IsAlive ? (float)modularElite.CurrentHp / modularElite.MaxHp :
             campaignElite && campaignElite.IsAlive ? (float)campaignElite.CurrentHp / campaignElite.MaxHp :
             elite ? (float)elite.CurrentHp / elite.MaxHp : 0f;
-        public bool BossPhaseTwo => cannaeBoss && cannaeBoss.IsAlive ? cannaeBoss.CurrentPhase == 2 :
+        public bool BossPhaseTwo => lateBoss ? lateBoss.SecondPhase : cannaeBoss && cannaeBoss.IsAlive ? cannaeBoss.CurrentPhase == 2 :
             agincourtBoss && agincourtBoss.IsAlive ? agincourtBoss.CurrentPhase == 2 :
             campaignElite && campaignElite.IsAlive ? campaignElite.SecondPhase :
             elite && elite.IsAlive && elite.ElitePhase == 2;
@@ -207,6 +212,7 @@ namespace EpochOfWar.Combat
 
         private void OnDisable()
         {
+            if(CampaignShell.Paused && pauseSheet)Pause(false);
             CombatEventBus.OnHeroHurt -= OnHurt;
             CombatEventBus.OnHeroDied -= CloseSanctuary;
             CombatEventBus.OnHeroRespawned -= OnRespawn;
@@ -224,7 +230,7 @@ namespace EpochOfWar.Combat
             if (languageToggle)
                 languageToggle.gameObject.SetActive(false);
             foreach (MiniBar bar in miniBars.Values)
-                bar.Root.gameObject.SetActive(false);
+                if(bar.Root)bar.Root.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
@@ -262,6 +268,8 @@ namespace EpochOfWar.Combat
 
         private void Start()
         {
+            field=FindObjectOfType<CampaignField>();
+            siege=FindObjectOfType<SiegeProgress>();
             var campaign = RunStateService.Active;
             if (campaign != null && campaign.LateTrial && campaign.State.eraOrder==3)
             {
@@ -306,6 +314,11 @@ namespace EpochOfWar.Combat
             else if (!uiRoot.activeSelf)
                 uiRoot.SetActive(true);
 
+            if(Keyboard.current!=null && Keyboard.current.escapeKey.wasPressedThisFrame && pauseSheet &&
+                !victoryPanel.activeSelf && hero && hero.IsAlive && !sanctuaryPanel.activeSelf)
+                {if(optionsSheet)CloseOptions();else Pause(!CampaignShell.Paused);return;}
+            if(CampaignShell.Paused){Time.timeScale=0;return;}
+            if(goal)goal.text=field?(field.ProtectedNow?(LocalizationService.IsEnglish?"[Guard] ":"【掩护】 "):"")+field.Objective():siege && siege.Active?siege.Objective():"";
             float now = Time.unscaledTime;
             if (now >= nextScan)
             {
@@ -604,6 +617,18 @@ namespace EpochOfWar.Combat
 
         private void UpdateBoss()
         {
+            if(field && field.fighters.Length>0){
+                var unit=System.Array.Find(field.fighters,u=>u.kind>=4 && u.isActiveAndEnabled && u.IsAlive);
+                if(!unit){bossPanel.SetActive(false);return;}
+                bool changed=lateBoss!=unit;lateBoss=unit;
+                bossPanel.SetActive(true);poisePanel.SetActive(false);phaseBadge.SetActive(false);
+                bool en=LocalizationService.IsEnglish;
+                string title=unit.kind switch{6=>en?"Constantine XI":"君士坦丁十一世",7=>en?"Ney":"内伊元帅",4=>en?"Officer":"掷弹军官",_=>en?"Commander":"指挥官"};
+                int phase=(unit.kind>=6?unit.SecondPhase:unit.CurrentHp*2<=unit.MaxHp)?2:1;
+                bossName.text=$"{title}   HP {unit.CurrentHp}/{unit.MaxHp}   {(en?"Phase":"阶段")} {phase}";
+                if(changed)bossHpBar.ResetFill(BossHealthRatio);
+                bossHpBar.UpdateFill(BossHealthRatio);return;
+            }
             if (cannaeBoss && cannaeBoss.IsAlive)
             {
                 bossPanel.SetActive(true);
@@ -905,7 +930,15 @@ namespace EpochOfWar.Combat
             RefreshStaticLabels();
             UpdateHero();
             UpdateBoss();
-            ShowToast(LocalizationService.Get("hud.toast.lang_switched"));
+            if(pauseSheet){
+                bool en=LocalizationService.IsEnglish;
+                string[] captions=en?new[]{"PAUSED","Resume","Settings & controls","Retry checkpoint","Main menu","Quit"}:
+                    new[]{"战斗暂停","继续战斗","设置与按键","从检查点重试","返回主菜单","退出游戏"};
+                var texts=pauseSheet.GetComponentsInChildren<Text>(true);
+                for(int i=0;i<Mathf.Min(captions.Length,texts.Length);i++)texts[i].text=captions[i];
+            }
+            if(optionsSheet)OpenOptions();
+            else ShowToast(LocalizationService.Get("hud.toast.lang_switched"));
         }
 
         private void RefreshStaticLabels()
@@ -1098,13 +1131,58 @@ namespace EpochOfWar.Combat
             victoryReturnLabel = Label(retRow, "Return Label", "", Vector2.zero, new Vector2(360f, 44f), 24);
             victoryHintLabel = Label(vRect, "Continue Hint", "", new Vector2(0f, -124f), new Vector2(640f, 28f), 18);
             victoryPanel.SetActive(false);
-
+            goal=Label(root,"Field objective","",new Vector2(0,325),new Vector2(1120,44),22);
+            goal.color=Gold;goal.raycastTarget=false;
+            var sheet=Mount(root,"Pause menu",Vector2.one*.5f,Vector2.zero,new Vector2(820,580),sanctuaryTablet);
+            pauseSheet=sheet.gameObject;
+            bool english=LocalizationService.IsEnglish;
+            Label(sheet,"Paused",english?"PAUSED":"战斗暂停",new Vector2(0,221),new Vector2(600,56),34).color=Gold;
+            void Entry(int y,string name,UnityEngine.Events.UnityAction cb){
+                var row=Rect(sheet,name,Vector2.one*.5f,new Vector2(0,y),new Vector2(420,56));
+                var image=Graphic(row,toastRibbon?Color.white:Bronze);image.sprite=toastRibbon;image.raycastTarget=true;
+                var button=row.gameObject.AddComponent<Button>();button.targetGraphic=image;button.onClick.AddListener(cb);
+                Label(row,"Action",name,Vector2.zero,new Vector2(400,48),24).raycastTarget=false;
+            }
+            Entry(145,english?"Resume":"继续战斗",()=>Pause(false));
+            Entry(70,english?"Settings & controls":"设置与按键",OpenOptions);
+            Entry(-5,english?"Retry checkpoint":"从检查点重试",()=>{Pause(false);SceneManager.LoadScene(gameObject.scene.name);});
+            Entry(-80,english?"Main menu":"返回主菜单",()=>{
+                try { RunStateService.Active?.SetPendingBattleSuspended(true); }
+                catch (System.IO.IOException) { ShowToast(LocalizationService.Get("hud.toast.save_retry")); return; }
+                Pause(false);CampaignShell.Started=false;SceneManager.LoadScene("WorldMap_Main");});
+            Entry(-155,english?"Quit":"退出游戏",()=>{Pause(false);Application.Quit();});
+            pauseSheet.SetActive(false);
             RefreshStaticLabels();
 
             if (Application.isPlaying)
                 EnsureEventSystem();
         }
 
+        void CloseOptions(){
+            if(optionsSheet){optionsSheet.SetActive(false);Destroy(optionsSheet);optionsSheet=null;}
+            pauseSheet.SetActive(true);
+        }
+        void OpenOptions(){
+            CloseOptions();pauseSheet.SetActive(false);
+            var root=(RectTransform)uiRoot.transform;
+            var pane=Mount(root,"Options",Vector2.one*.5f,Vector2.zero,new Vector2(1360,840),sanctuaryTablet);
+            optionsSheet=pane.gameObject;
+            Label(pane,"Title",LocalizationService.IsEnglish?"Settings & controls":"设置与按键",new Vector2(0,318),new Vector2(800,60),34).color=Gold;
+            GameOptions.Draw((x,y,t,key)=>{
+                var text=Label(pane,"Binding",t,new Vector2(x,y),new Vector2(key?170:350,46),25);
+                text.color=key?Gold:Cream;
+            },(x,y,width,t,click)=>{
+                var row=Rect(pane,t,Vector2.one*.5f,new Vector2(x,y),new Vector2(width,60));
+                var image=Graphic(row,toastRibbon?Color.white:Bronze);image.sprite=toastRibbon;image.raycastTarget=true;
+                var b=row.gameObject.AddComponent<Button>();b.targetGraphic=image;b.onClick.AddListener(()=>click());
+                Label(row,"Caption",t,Vector2.zero,new Vector2(width,48),24).raycastTarget=false;
+            },OpenOptions,CloseOptions);
+        }
+        void Pause(bool value){
+            CampaignShell.Paused=value;Time.timeScale=value?0:1;
+            AudioListener.pause=value;pauseSheet.SetActive(value);
+            if(value)pauseSheet.transform.SetAsLastSibling();
+        }
         private void BuildLanguageToggle(RectTransform fallback)
         {
             RectTransform parent = fallback;
@@ -1170,8 +1248,8 @@ namespace EpochOfWar.Combat
         {
             RectTransform vitals = Rect(root, "Hero Vitals", Vector2.up, Vector2.zero, Vector2.zero);
             RectTransform health = Mount(vitals, "Hero HP Frame", Vector2.one * 0.5f,
-                new Vector2(390f, -119f), new Vector2(440f, 46f), hpBarFrame);
-            hpBar = CreateBar(health, new Vector2(-30f, 0f), new Vector2(348f, 25f), Crimson, hpBarFill);
+                new Vector2(390f, -119f), new Vector2(440f, 46f), null);
+            hpBar = HealthBar(health, hpBarFrame, new Vector2(320,34), new RectInt(12,10,257,15));
             hpLabel = Label(health, "HP", "", new Vector2(-26f, 0f), new Vector2(100f, 32f), 20);
 
             RectTransform fervor = Mount(vitals, "Fervor Frame", Vector2.one * 0.5f,
@@ -1255,8 +1333,8 @@ namespace EpochOfWar.Combat
             Graphic(namePlate, new Color32(12, 8, 12, 178));
             bossName = Label(boss, "Elite Name", "", new Vector2(0f, 40f), new Vector2(760f, 34f), 27);
             RectTransform health = Mount(boss, "Elite HP Frame", Vector2.one * 0.5f,
-                Vector2.zero, new Vector2(760f, 52f), bossBarFrame);
-            bossHpBar = CreateBar(health, Vector2.zero, new Vector2(630f, 22f), Crimson, hpBarFill);
+                Vector2.zero, new Vector2(760f, 52f), null);
+            bossHpBar = HealthBar(health, bossBarFrame, new Vector2(560,38), new RectInt(48,12,465,15));
             RectTransform poise = Mount(boss, "Elite Poise Frame", Vector2.one * 0.5f,
                 new Vector2(0f, -40f), new Vector2(490f, 24f), bossPoiseFrame);
             poisePanel = poise.gameObject;
@@ -1314,6 +1392,25 @@ namespace EpochOfWar.Combat
             RectTransform rect = Rect(root, name, Vector2.zero, Vector2.zero, Vector2.zero);
             rect.anchorMax = Vector2.one;
             return Graphic(rect, Color.clear);
+        }
+
+        private Bar HealthBar(RectTransform host, Sprite frame, Vector2 pixels, RectInt opening)
+        {
+            // The transparent window is offset in both textures. Draw the rim last
+            // with one pixel of overlap to hide canvas rounding at fractional scales.
+            Vector2 scale=host.sizeDelta / pixels;
+            var center=opening.center-pixels*.5f;
+            center.y=-center.y;
+            var size=new Vector2(opening.width,opening.height);
+            var result=CreateBar(host,center*scale,size*scale,Crimson,hpBarFill);
+            if(frame){
+                var trough=(RectTransform)result.Fill.transform.parent;
+                trough.sizeDelta+=2f*scale;
+                var rim=Overlay(host,"HP rim");
+                rim.sprite=frame;
+                rim.color=Color.white;
+            }
+            return result;
         }
 
         private static Bar CreateBar(Transform parent, Vector2 pos, Vector2 size, Color tint, Sprite sprite, bool trail = true)
@@ -1393,3 +1490,4 @@ namespace EpochOfWar.Combat
         }
     }
 }
+

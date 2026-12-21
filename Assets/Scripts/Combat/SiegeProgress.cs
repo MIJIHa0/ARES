@@ -52,12 +52,24 @@ namespace EpochOfWar.Combat
             Activate();
             CombatEventBus.RaiseToast(LocalizationService.Get("hud.siege.objective"));
         }
+        public string Objective(){
+            bool en=LocalizationService.IsEnglish;
+            string label=port?(en?"Harbor · anchors ":"金角湾 · 解双锚 "):(en?"Walls · ropes ":"断墙 · 放桥 ");
+            int left=System.Array.FindIndex(spans,b=>!b.IsLowered);
+            var foe=units.FirstOrDefault(a=>a && a.isActiveAndEnabled && a.IsAlive);
+            if(elite.isActiveAndEnabled && elite.IsAlive)foe=elite;
+            if(run.State.fieldEliteDown)foe=null;
+            if(foe && (left<0 || foe.transform.position.x<(left==0?90:228)))
+                return label+(en?"Enemy ":"击败敌人 ")+Mathf.RoundToInt(foe.transform.position.x)+"m "+(hero.transform.position.x<foe.transform.position.x?"→":"←");
+            if(left>=0)return label+(left==0?"87":"222")+"m · F";
+            return label+(en?"Reach flag → 270m":"前往旗台 → 270m");
+        }
         void Activate()
         {
             if(!run.State.fieldEliteDown && (offset>=units.Length || eliteEngaged) && !elite.isActiveAndEnabled)
                 ActivateElite();
             for(int i=offset;i<Mathf.Min(offset+batch,units.Length);i++){
-                var a=units[i];a.gameObject.SetActive(true);a.transform.position=homes[i];a.Initialize(a.EnemyId);
+                var a=units[i];a.transform.position=homes[i];a.gameObject.SetActive(true);a.Initialize(a.EnemyId);
             }
         }
 
@@ -99,6 +111,13 @@ namespace EpochOfWar.Combat
                 Activate();
             }
             var p=hero.transform.position;
+            // A fast descent can cross a thin trigger between physics samples.
+            if(p.y< -5f){falling=false;Fall();return;}
+            if(p.y>=-.1f)falling=false;
+            if(UnityEngine.InputSystem.Keyboard.current?.fKey.wasPressedThisFrame==true)
+                foreach(var latch in GetComponentsInChildren<SiegeLock>())
+                    if(latch.IsShootableActive && Mathf.Abs(latch.transform.position.x-p.x)<4)
+                        latch.OnShotByHeroArrow(p,Vector2.right,hero.gameObject);
             if(hero.GetComponent<HeroMovementController>().IsGrounded && p.y>=0 && !(port && p.y>4 && p.x>114 && p.x<163) && spans.All(s=>Mathf.Abs(s.transform.position.x-p.x)>11))
                 {safe=p+Vector3.up*.15f;falling=false;}
             // The commander guards the exit. A skipped soldier elsewhere must not hide this encounter.
@@ -106,6 +125,18 @@ namespace EpochOfWar.Combat
             {
                 ActivateElite();
                 CombatEventBus.RaiseToast(LocalizationService.Get("hud.siege.elite_arrived"));
+            }
+            for(int j=offset;j<Mathf.Min(offset+batch,units.Length);j++){
+                var enemy=units[j];
+                if(!enemy.IsAlive)continue;
+                if(!enemy.gameObject.activeSelf || enemy.transform.position.y< -5){
+                    enemy.transform.position=homes[j];enemy.gameObject.SetActive(true);
+                    if(enemy.TryGetComponent<Rigidbody2D>(out var rb))rb.velocity=Vector2.zero;
+                }
+            }
+            if(elite.isActiveAndEnabled && elite.IsAlive && elite.transform.position.y< -5f){
+                elite.transform.position=eliteHome;
+                if(elite.TryGetComponent<Rigidbody2D>(out var body))body.velocity=Vector2.zero;
             }
             if(offset<units.Length && units.Skip(offset).Take(batch).All(a=>!a.IsAlive)){
                 offset=Mathf.Min(units.Length,offset+batch);

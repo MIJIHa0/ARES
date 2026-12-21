@@ -18,6 +18,9 @@ namespace EpochOfWar.Core
     public sealed class BalanceTrial
     {
         public float upgrade, heal, enchant, multiplier, cryCooldown, cryDuration, hornCooldown, volley, edict, breaker, salve, laurel, medallion, horn;
+        public int maxArrows;
+        public int[] bossHp, minTroopHp;
+        public float troopScale, eliteScale;
         public int hurt, lateSmoke, forgeLimit, gainCap;
         public int[] forgeGold, bomb, healCaps, lateRewards, lateBossGold, rosterSizes;
         public int waveSize, fallDamage, heavyEnemy, fireline;
@@ -70,12 +73,24 @@ namespace EpochOfWar.Core
                 hero.previewVowReductionPercent < 0 || hero.previewVowReductionPercent > 100)
                 throw new InvalidDataException("Invalid hero balance preview.");
             hero.maxHp = hero.previewMaxHp;
+            if (Trial.maxArrows < 1 || Trial.bossHp?.Length != 4 || Trial.minTroopHp?.Length != 4 ||
+                Trial.troopScale < 1 || Trial.eliteScale < 1 || Array.Exists(Trial.bossHp, hp => hp <= 0))
+                throw new InvalidDataException("Invalid trial HP or ammunition.");
+            hero.maxArrows = Trial.maxArrows;
+            void TuneHealth(EnemyData enemy)
+            {
+                if (enemy.eraOrder < 2) return;
+                float scale = enemy.isElite ? Trial.eliteScale : Trial.troopScale;
+                enemy.maxHp = Mathf.Max(Trial.minTroopHp[enemy.eraOrder - 1], Mathf.RoundToInt(enemy.maxHp * scale));
+            }
+            foreach (var enemy in Trial.era4Enemies) TuneHealth(enemy);
             hero.invulnerabilitySeconds = hero.previewInvulnerabilitySeconds;
             hero.respawnInvulnerabilitySeconds = hero.previewRespawnInvulnerabilitySeconds;
             foreach (var enemy in Enemies.enemies)
             {
                 if (enemy.attackDamage != 1 || enemy.previewDamage <= 0)
                     throw new InvalidDataException("Invalid damage for " + enemy.id);
+                TuneHealth(enemy);
                 enemy.attackDamage = enemy.previewDamage;
             }
             foreach (var boss in Bosses.bosses)
@@ -83,6 +98,7 @@ namespace EpochOfWar.Core
                 if (boss.attackDamage != 1 || boss.hazardDamage != 1 || boss.previewDamage <= 0 ||
                     boss.previewHazard <= 0 || boss.previewHeavy <= 0 || boss.previewSecondary <= 0)
                     throw new InvalidDataException("Invalid damage for " + boss.id);
+                boss.maxHp = Trial.bossHp[boss.eraOrder - 1];
                 boss.attackDamage = boss.previewDamage;
                 boss.hazardDamage = boss.previewHazard;
             }

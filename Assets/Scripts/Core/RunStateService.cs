@@ -505,6 +505,13 @@ namespace EpochOfWar.Core
             return activeInstance;
         }
 
+        public static RunStateService SwapForTraining(RunStateService next)
+        {
+            var previous = activeInstance;
+            activeInstance = next;
+            return previous;
+        }
+
         public static void SetActiveForTests(RunStateService service) => activeInstance = service;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

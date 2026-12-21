@@ -1,10 +1,16 @@
-using System;
+﻿using System;
 using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace EpochOfWar.Core
 {
+    public static class CampaignShell
+    {
+        public static bool Started,Paused;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset(){Started=Paused=false;}
+    }
     public static class StageReview
     {
         public static string Stage { get; private set; }

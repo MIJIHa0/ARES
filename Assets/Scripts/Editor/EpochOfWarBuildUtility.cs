@@ -25,7 +25,8 @@ namespace EpochOfWar.Editor
             "Assets/Scenes/Era3_Boss_StRomanus.unity",
             "Assets/Scenes/Era4_LaHayeSainte.unity",
             "Assets/Scenes/Era4_IronBridgeTrench.unity",
-            "Assets/Scenes/Era4_Boss_Waterloo.unity"
+            "Assets/Scenes/Era4_Boss_Waterloo.unity",
+            "Assets/Scenes/Tutorial_Ferry.unity"
         };
 
         [MenuItem("Tools/EpochOfWar/Build Windows x64 Standalone (Full Campaign)")]

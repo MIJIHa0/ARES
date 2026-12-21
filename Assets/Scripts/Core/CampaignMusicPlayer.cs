@@ -30,6 +30,7 @@ namespace EpochOfWar.Core
             string cue = sceneName switch
             {
                 WorldMapScene => "bgm_worldmap_campaign",
+                "Tutorial_Ferry" => "bgm_beacon_ferry",
                 "Gate2_Thermopylae_Sandbox" => "bgm_era1_classical_battle",
                 "Era1_Alesia" => "bgm_era1_alesia",
                 "Era1_Boss_Cannae" => "bgm_era1_boss_cannae",

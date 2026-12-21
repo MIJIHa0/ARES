@@ -11,6 +11,33 @@ namespace EpochOfWar.Tests.EditMode
 {
     public class WorldMapPreviewTests
     {
+        [TestCase("NEW RUN", 114, 38)]
+        [TestCase("LOADOUT", 124, 34)]
+        public void MapButtonFitsAfterEnglishSwitch(string english, int width, int height)
+        {
+            var root = new GameObject("Map UI test", typeof(RectTransform));
+            root.SetActive(false);
+            try
+            {
+                var map = root.AddComponent<EpochOfWar.WorldMap.WorldMapController>();
+                var factory = map.GetType().GetMethod("CreateButton",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var button = (RectTransform)factory.Invoke(map, new object[] {
+                    root.transform, "Button", "", Vector2.zero, new Vector2(width, height), Color.white, null });
+                var label = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                label.text = english;
+                Assert.AreEqual(HorizontalWrapMode.Wrap, label.horizontalOverflow);
+                Assert.AreEqual(VerticalWrapMode.Truncate, label.verticalOverflow);
+                var settings = label.GetGenerationSettings(label.rectTransform.rect.size);
+                using (var text = new TextGenerator())
+                {
+                    Assert.IsTrue(text.Populate(english, settings));
+                    Assert.AreEqual(english.Length, text.characterCountVisible);
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void PreviewIsTransientAndDoesNotStartTheCampaign()
         {

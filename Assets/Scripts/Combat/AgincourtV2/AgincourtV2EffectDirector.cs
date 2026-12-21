@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using System.Collections.Generic;
@@ -335,7 +335,7 @@ namespace EpochOfWar.Combat.AgincourtV2
             GameObject host = existing ? existing.gameObject : new GameObject("AgincourtV2Effects_Audio");
             if (!existing)
                 host.transform.SetParent(transform, false);
-            audioSource = host.GetComponent<AudioSource>() ?? host.AddComponent<AudioSource>();
+            if(!host.TryGetComponent(out audioSource))audioSource=host.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
             audioSource.spatialBlend = 0f;
         }

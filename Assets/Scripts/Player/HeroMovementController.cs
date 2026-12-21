@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using UnityEngine;
@@ -107,6 +107,7 @@ namespace EpochOfWar.Player
 
         private void Update()
         {
+            if(EpochOfWar.Core.CampaignShell.Paused)return;
             if (usesSimulatedInput)
                 return;
 
@@ -355,12 +356,14 @@ namespace EpochOfWar.Player
                 && effector.useOneWay;
         }
 
+        public event System.Action DroppedThrough;
         private bool TryDropThrough()
         {
             if (!groundCollider || !mainCollider || droppedPlatform || !IsOneWayPlatform(groundCollider))
                 return false;
 
             droppedPlatform = groundCollider;
+            DroppedThrough?.Invoke();
             SetPlatformCollisionIgnored(true);
             canCutJump = false;
             ClearGrounding();
