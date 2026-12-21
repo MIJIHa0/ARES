@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using System.Collections;
@@ -24,7 +24,7 @@ namespace EpochOfWar.WorldMap
         PostBossChoice = 6,
         EraComplete = 7,
         StagePreview = 8,
-        BattleBroadcast = 9
+        BattleBroadcast = 9, Title, Options
     }
 
     /// <summary>
@@ -43,13 +43,16 @@ namespace EpochOfWar.WorldMap
         [SerializeField] private Sprite heroPawnSprite;
         [SerializeField] private Sprite heroPawnEra2Sprite;
         [SerializeField] private Sprite heroPawnEra3Sprite;
+        [SerializeField] private Sprite heroPawnEra4Sprite;
         [SerializeField] private Sprite romanStandardSprite;
         [SerializeField] private Sprite medievalStandardSprite;
         [SerializeField] private Sprite byzantineStandardSprite;
+        [SerializeField] private Sprite napoleonStandardSprite;
         [SerializeField] private Sprite[] nodeMedallions;     // 0:Start, 1:Battle, 2:Smith, 3:Merch, 4:Event, 5:Cleared
         [SerializeField] private Sprite bossWaxSealSprite;
         [SerializeField] private Sprite bossWaxSealEra2Sprite;
         [SerializeField] private Sprite bossWaxSealEra3Sprite;
+        [SerializeField] private Sprite bossWaxSealEra4Sprite;
         [SerializeField] private Sprite[] prefWaxSeals;       // 0:Anvil, 1:Scales, 2:Scroll, 3:AresHelmet
         [SerializeField] private Sprite[] itemAndRelicIcons;  // 0..3 Active Items, 4..9 Passive Relics
         [SerializeField] private Sprite warSmokeFrameSprite;
@@ -161,9 +164,8 @@ namespace EpochOfWar.WorldMap
         private AudioSource sfxSource;
         private AudioClip diceClackClip;
         private AudioClip pawnHopClip;
-        private AudioClip forgeClangClip;
+        private AudioClip purchaseCoinClip,forgeClangClip;
         private AudioClip coinChimeClip;
-        private AudioClip purchaseCoinClip;
 
         public WorldMapModalKind ActiveModal => activeModal;
         public RunStateService RunService => runService;
@@ -189,7 +191,9 @@ namespace EpochOfWar.WorldMap
         private void Start()
         {
             RefreshAllVisuals();
-            OpenInitialModalIfNeeded();
+            if(Application.isPlaying && !CampaignShell.Started && StageReview.Stage==null && runService.Data.Trial!=null)
+                TitleMenu();
+            else OpenInitialModalIfNeeded();
         }
 
         private void Update()
@@ -217,6 +221,8 @@ namespace EpochOfWar.WorldMap
             UpdateFloatingTooltipPosition();
 
             var kb = Keyboard.current;
+            if(kb!=null && kb.escapeKey.wasPressedThisFrame && activeModal==WorldMapModalKind.Options){TitleMenu();return;}
+            if(kb!=null && kb.escapeKey.wasPressedThisFrame && !isRollingOrMoving && activeModal==WorldMapModalKind.None){TitleMenu();return;}
             if (kb != null)
             {
                 if (kb.f8Key.wasPressedThisFrame)
@@ -384,7 +390,7 @@ namespace EpochOfWar.WorldMap
             if (stage != null) { LaunchBattleStage(stage, state.currentTileIndex, false); return; }
             if (!state.supplyUsed)
             {
-                state.supplyUsed = true;
+                state.supplyOpen = true;
                 runService.Save();
                 supplyShop = true;
                 if (state.preferredNodeType == WorldMapNodeType.Merchant) OpenMerchantModal();
@@ -457,6 +463,8 @@ namespace EpochOfWar.WorldMap
 
         private void EnterBroadcastBattleScene(string stageId)
         {
+            if(runService.State.pendingBattleStageId!=stageId)
+                runService.PrepareBattleEntry(stageId,broadcastTileIndex,previewStageIsBoss,previewStageBonusGold);
             if (broadcastCountdownRoutine != null)
             {
                 StopCoroutine(broadcastCountdownRoutine);
@@ -502,11 +510,63 @@ namespace EpochOfWar.WorldMap
                 });
         }
 
+        void OptionsMenu(){
+            CloseActiveModal(false);activeModal=WorldMapModalKind.Options;
+            var panel=CreateModalFrame("Options",new Vector2(1340,820));
+            AddHeaderRibbon(panel,LocalizationService.IsEnglish?"Settings & controls":"设置与按键",318,34);
+            GameOptions.Draw((x,y,t,key)=>{
+                var label=CreateLabel(panel,"Binding",t,new Vector2(x,y),new Vector2(key?170:350,46),25,key?new Color32(245,192,92,255):CreamText);
+                label.alignment=TextAnchor.MiddleCenter;
+            },(x,y,width,t,click)=>CreateButton(panel,t,t,new Vector2(x,y),new Vector2(width,60),BronzeBtn,click),OptionsMenu,TitleMenu);
+        }
+        void TitleMenu(){
+            CloseActiveModal(false);
+            activeModal=WorldMapModalKind.Title;
+            var panel=CreateModalFrame("Campaign title",new Vector2(900,610));
+            AddHeaderRibbon(panel,LocalizationService.IsEnglish?"EPOCH OF WAR":"战神征途",230,36);
+            void Option(string id,string zh,string en,int y,UnityEngine.Events.UnityAction action){
+                CreateButton(panel,id,LocalizationService.IsEnglish?en:zh,new Vector2(0,y),new Vector2(430,64),BronzeBtn,()=>action());
+            }
+            Option("ContinueCampaign","继续战役","Continue",130,()=>{
+                CampaignShell.Started=true;CloseActiveModal(false);
+                var pending=runService.State.pendingBattleStageId;
+                if(!string.IsNullOrEmpty(pending)&&runService.HasPlayableCombatScene(pending)){
+                    SceneManager.LoadScene(runService.ResolveSceneNameForStageId(pending));return;
+                }
+                OpenInitialModalIfNeeded();
+            });
+            Option("FreshCampaign","新战役","New campaign",35,()=>{
+                CloseActiveModal(false); activeModal=WorldMapModalKind.Preference;
+                var confirm=CreateModalFrame("Confirm new campaign",new Vector2(940,430));
+                AddHeaderRibbon(confirm,LocalizationService.IsEnglish?"Replace current save?":"覆盖当前战役存档？",140,30);
+                CreateButton(confirm,"Confirm",LocalizationService.IsEnglish?"Start":"开始",new Vector2(-175,0),new Vector2(300,60),CrimsonBtn,()=>{
+                    CampaignShell.Started=true;runService.StartNewCampaign();CloseActiveModal(false);RefreshAllVisuals();OpenInitialModalIfNeeded();
+                });
+                CreateButton(confirm,"Back",LocalizationService.IsEnglish?"Cancel":"取消",new Vector2(175,0),new Vector2(300,60),BronzeBtn,TitleMenu);
+            });
+            Option("Settings","设置与按键","Settings & controls",-60,OptionsMenu);
+            Option("QuitGame","退出游戏","Quit",-155,()=>Application.Quit());
+        }
         private void OpenInitialModalIfNeeded()
         {
             if (runService?.State == null)
                 return;
 
+            if (runService.LateTrial && runService.State.campaignFinished)
+            {
+                OpenEraCompleteModal();
+                return;
+            }
+            if (runService.FieldActive && runService.HasPlayableCombatScene(runService.State.pendingBattleStageId))
+            {
+                if (Application.isPlaying) SceneManager.LoadScene(runService.State.pendingBattleStageId);
+                return;
+            }
+            if (runService.LateTrial && runService.State.supplyOpen)
+            {
+                ContinueFinal();
+                return;
+            }
             if (runService.State.awaitingPostBossChoice)
             {
                 OpenPostBossChoiceModal();
@@ -556,6 +616,9 @@ namespace EpochOfWar.WorldMap
             if (supplyShop && checkSmokeTrigger)
             {
                 supplyShop = false;
+                runService.State.supplyOpen=false;
+                runService.State.supplyUsed=true;
+                runService.Save();
                 ContinueFinal();
                 return;
             }
@@ -1199,8 +1262,11 @@ namespace EpochOfWar.WorldMap
             }
             else
             {
+                if(eraOrd==4)
+                    CreateButton(frame,"ReturnMap",LocalizationService.IsEnglish?"World map":"返回地图",
+                        new Vector2(-190,-138),new Vector2(300,56),BronzeBtn,()=>CloseActiveModal(false));
                 CreateButton(frame, "NewRunBtn", LocalizationService.Get("worldmap.btn.new_run"),
-                    new Vector2(0f, -138f), new Vector2(320f, 56f), CrimsonBtn, () =>
+                    new Vector2(eraOrd==4?190f:0f, -138f), new Vector2(320f, 56f), CrimsonBtn, () =>
                     {
                         runService.StartNewCampaign();
                         RebuildTrackNodes();
@@ -1598,7 +1664,7 @@ namespace EpochOfWar.WorldMap
                 Vector2 flagSize = IsEra2 ? new Vector2(36f, 54f) : new Vector2(26f, 39f);
                 RectTransform flagRect = CreateRect(rect, "RomanStandardFlag", Vector2.one * 0.5f, flagOffset, flagSize);
                 Image flagImg = AddGraphic(flagRect, Color.white);
-                flagImg.sprite = IsEra3 ? (byzantineStandardSprite ? byzantineStandardSprite : medievalStandardSprite) :
+                flagImg.sprite = runService.State.eraOrder == 4 && napoleonStandardSprite ? napoleonStandardSprite : IsEra3 ? (byzantineStandardSprite ? byzantineStandardSprite : medievalStandardSprite) :
                     (IsEra2 ? (medievalStandardSprite ? medievalStandardSprite : romanStandardSprite) : romanStandardSprite);
                 flagImg.preserveAspect = true;
                 flagRect.gameObject.SetActive(false);
@@ -1609,7 +1675,7 @@ namespace EpochOfWar.WorldMap
             pawnRect = CreateRect(trackLayer, "HeroPawn", Vector2.zero,
                 GetTileCanvasPosition(runService.State.currentTileIndex) + new Vector2(0f, 26f), new Vector2(54f, 72f));
             Image pawnImg = AddGraphic(pawnRect, Color.white);
-            pawnImg.sprite = IsEra3 ? (heroPawnEra3Sprite ? heroPawnEra3Sprite : heroPawnEra2Sprite) :
+            pawnImg.sprite = runService.State.eraOrder == 4 && heroPawnEra4Sprite ? heroPawnEra4Sprite : IsEra3 ? (heroPawnEra3Sprite ? heroPawnEra3Sprite : heroPawnEra2Sprite) :
                 (IsEra2 ? (heroPawnEra2Sprite ? heroPawnEra2Sprite : heroPawnSprite) : heroPawnSprite);
             pawnImg.preserveAspect = true;
         }
@@ -1701,7 +1767,7 @@ namespace EpochOfWar.WorldMap
                 WorldMapNodeState node = nodes[i];
                 if (node.nodeType == WorldMapNodeType.Boss)
                 {
-                    nodeImages[i].sprite = IsEra3 && bossWaxSealEra3Sprite ? bossWaxSealEra3Sprite :
+                    nodeImages[i].sprite = runService.State.eraOrder == 4 && bossWaxSealEra4Sprite ? bossWaxSealEra4Sprite : IsEra3 && bossWaxSealEra3Sprite ? bossWaxSealEra3Sprite :
                         (IsEra2 && bossWaxSealEra2Sprite ? bossWaxSealEra2Sprite : bossWaxSealSprite);
                     nodeImages[i].color = Color.white;
                 }
@@ -1779,6 +1845,8 @@ namespace EpochOfWar.WorldMap
             // Re-render open modal cleanly in the new language
             switch (activeModal)
             {
+                case WorldMapModalKind.Title: TitleMenu(); break;
+                case WorldMapModalKind.Options: OptionsMenu(); break;
                 case WorldMapModalKind.Preference: OpenPreferenceModal(); break;
                 case WorldMapModalKind.Blacksmith: OpenBlacksmithModal(postBossShopActive); break;
                 case WorldMapModalKind.Merchant: OpenMerchantModal(postBossShopActive); break;
@@ -2064,9 +2132,9 @@ namespace EpochOfWar.WorldMap
             sfxSource.spatialBlend = 0f;
             diceClackClip = CreateToneBurst("DiceClack", 0.08f, 640f, 220f, noiseMix: 0.55f);
             pawnHopClip = CreateToneBurst("PawnHop", 0.07f, 210f, 120f, noiseMix: 0.25f);
+            purchaseCoinClip=Resources.Load<AudioClip>("Audio/SFX/sfx_map_coin_rattle");
             forgeClangClip = CreateToneBurst("ForgeClang", 0.24f, 1180f, 820f, noiseMix: 0.15f);
             coinChimeClip = CreateToneBurst("CoinChime", 0.16f, 1620f, 2140f, noiseMix: 0.05f);
-            purchaseCoinClip = Resources.Load<AudioClip>("Audio/SFX/sfx_map_coin_rattle");
         }
 
         private void PlayClip(AudioClip clip, float volume)

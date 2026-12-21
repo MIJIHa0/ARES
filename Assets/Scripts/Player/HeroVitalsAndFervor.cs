@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using System.Collections.Generic;
@@ -239,6 +239,7 @@ namespace EpochOfWar.Player
 
         private void Update()
         {
+            if(EpochOfWar.Core.CampaignShell.Paused)return;
             HeroCombatTime.Tick();
             TickUnscaled(Time.unscaledTimeAsDouble);
 

@@ -43,10 +43,21 @@ namespace EpochOfWar.Combat
             units=Enumerable.Range(0,count).Select(i=>normal[Mathf.RoundToInt(i*(normal.Length-1f)/(count-1))]).ToArray();
             homes=units.Select(a=>a.transform.position).ToArray();
             foreach(var a in all)a.gameObject.SetActive(false);
-            batch=run.State.clearedMask==0?run.Data.Trial.waveSize:4;
+            batch=run.State.clearedMask==0?Mathf.Min(2,run.Data.Trial.waveSize):3;
             offset=run.State.fieldBatch;
             for(int i=0;i<spans.Length;i++)if(run.FieldHas(1<<i))spans[i].RestoreLowered();
             Activate();
+        }
+        public string Objective(){
+            bool en=LocalizationService.IsEnglish;
+            string label=port?(en?"Harbor · anchors ":"金角湾 · 解双锚 "):(en?"Walls · ropes ":"断墙 · 放桥 ");
+            int left=System.Array.FindIndex(spans,b=>!b.IsLowered);
+            var foe=units.FirstOrDefault(a=>a && a.isActiveAndEnabled && a.IsAlive);
+            if(!foe && elite.isActiveAndEnabled && elite.IsAlive)foe=elite;
+            if(foe && (left<0 || foe.transform.position.x<(left==0?90:228)))
+                return label+(en?"Enemy ":"击败敌人 ")+Mathf.RoundToInt(foe.transform.position.x)+"m "+(hero.transform.position.x<foe.transform.position.x?"→":"←");
+            if(left>=0)return label+(left==0?"87":"222")+"m · F";
+            return label+(en?"Reach flag → 270m":"前往旗台 → 270m");
         }
         void Activate()
         {
@@ -55,7 +66,7 @@ namespace EpochOfWar.Combat
                 elite.gameObject.SetActive(true);elite.transform.position=eliteHome;elite.Initialize(elite.EnemyId);return;
             }
             for(int i=offset;i<Mathf.Min(offset+batch,units.Length);i++){
-                var a=units[i];a.gameObject.SetActive(true);a.transform.position=homes[i];a.Initialize(a.EnemyId);
+                var a=units[i];a.transform.position=homes[i];a.gameObject.SetActive(true);a.Initialize(a.EnemyId);
             }
         }
         public void Unlock(int i)
@@ -86,8 +97,27 @@ namespace EpochOfWar.Combat
                 Activate();
             }
             var p=hero.transform.position;
+            // A fast descent can cross a thin trigger between physics samples.
+            if(p.y< -5f){falling=false;Fall();return;}
+            if(p.y>=-.1f)falling=false;
+            if(UnityEngine.InputSystem.Keyboard.current?.fKey.wasPressedThisFrame==true)
+                foreach(var latch in GetComponentsInChildren<SiegeLock>())
+                    if(latch.IsShootableActive && Mathf.Abs(latch.transform.position.x-p.x)<4)
+                        latch.OnShotByHeroArrow(p,Vector2.right,hero.gameObject);
             if(hero.GetComponent<HeroMovementController>().IsGrounded && p.y>=0 && !(port && p.y>4 && p.x>114 && p.x<163) && spans.All(s=>Mathf.Abs(s.transform.position.x-p.x)>11))
                 {safe=p+Vector3.up*.15f;falling=false;}
+            for(int j=offset;j<Mathf.Min(offset+batch,units.Length);j++){
+                var enemy=units[j];
+                if(!enemy.IsAlive)continue;
+                if(!enemy.gameObject.activeSelf || enemy.transform.position.y< -5){
+                    enemy.transform.position=homes[j];enemy.gameObject.SetActive(true);
+                    if(enemy.TryGetComponent<Rigidbody2D>(out var rb))rb.velocity=Vector2.zero;
+                }
+            }
+            if(elite.isActiveAndEnabled && elite.IsAlive && elite.transform.position.y< -5f){
+                elite.transform.position=eliteHome;
+                if(elite.TryGetComponent<Rigidbody2D>(out var body))body.velocity=Vector2.zero;
+            }
             if(offset<units.Length && units.Skip(offset).Take(batch).All(a=>!a.IsAlive)){
                 offset=Mathf.Min(units.Length,offset+batch);
                 run.State.fieldBatch=offset;run.Save();Activate();

@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System.Collections.Generic;
 using EpochOfWar.Core;
@@ -129,6 +129,7 @@ namespace EpochOfWar.Player
 
         private void Update()
         {
+            if(EpochOfWar.Core.CampaignShell.Paused)return;
             HeroCombatTime.Tick();
             if (!vitals)
                 TryGetComponent(out vitals);

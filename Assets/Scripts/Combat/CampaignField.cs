@@ -132,6 +132,35 @@ namespace EpochOfWar.Combat
         }
         if(!done&&!eliteDown)foreach(var a in group)a.gameObject.SetActive(true);
     }
+    bool engaged;
+    public float VolleyDelay(){
+        float gap=0;
+        for(int i=0;i<=40;i++){
+            float nearest=40;
+            foreach(var wall in cover)if(wall && wall!=cart && wall.enabled)
+                nearest=Mathf.Min(nearest,Mathf.Abs(wall.transform.position.x-i));
+            gap=Mathf.Max(gap,nearest);
+        }
+        return Mathf.Max(2.05f,gap/Mathf.Max(1,movement.BaseMoveSpeed)+.65f);
+    }
+    public bool SafeStart=>length>40 && wave==0 && !engaged;
+    public bool ProtectedNow=>Protection(false);
+    public string Objective(){
+        bool en=LocalizationService.IsEnglish;
+        if(length==40){
+            if(gate)return phaseTwo?(en?"Dodge rock shadows | F: counterweight":"避开落石阴影 · F 断配重"):(en?"Break guard or flank | F: counterweight":"破盾或绕背 · F 断配重");
+            return phaseTwo?(en?"Dodge artillery, cut the flag":"避开炮击 · 砍断旗座"):(en?"Take cover on flag raise":"举旗时躲入土垒");
+        }
+        if(SafeStart)return en?"Watch the tracer. Cross x12 to fight.":"观察齐射预警 · 越过 12 米线开始战斗";
+        if(cleared)return en?"Exit on the right →":"出口在右侧 →";
+        if(bridge && eliteDown)return lowering?(en?"Wait for bridge":"等待桥板落稳"):(en?"F: winch at 263":"前往 263 米绞盘按 F");
+        if(farm && wave==2 && !door)return en?"Unlock rear door at 161 (F)":"后门上锁 · 161 米处按 F";
+        if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf)return en?"F: sling at 175":"吊桥上锁 · 175 米吊索按 F";
+        var foe=group?.FirstOrDefault(a=>a.isActiveAndEnabled && a.IsAlive);
+        if(foe)return (en?"Enemy ":"敌人 ")+Mathf.RoundToInt(foe.transform.position.x)+"m "+(hero.transform.position.x>foe.transform.position.x?"←":"→");
+        if(farm && wave==2)return en?"← Return to courtyard":"← 折返中庭旗台";
+        return en?"Advance →":"继续向右 →";
+    }
     public bool NearWave(CampaignFighter actor)
     {
         return length==40 || Mathf.Abs(hero.transform.position.x-actor.transform.position.x)<32;
@@ -142,14 +171,17 @@ namespace EpochOfWar.Combat
     }
     Sprite intact;
     float woodUntil;
-    public bool Covered()
+    public bool Covered()=>Protection(true);
+    bool Protection(bool hit)
     {
         var p=hero.transform.position;
         if(wood && Mathf.Abs(p.x-wood.transform.position.x)<2 && p.y<2 && (!woodBroken||Time.time<woodUntil)){
-            if(!woodBroken){woodBroken=true;woodUntil=Time.time+.3f;wood.sprite=cracked;}
+            if(hit && !woodBroken){CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);woodBroken=true;woodUntil=Time.time+.3f;wood.sprite=cracked;}
             return true;
         }
-        return cover.Any(r=>r && Mathf.Abs(p.x-r.transform.position.x)<1.6f && Mathf.Abs(p.y-r.transform.position.y)<2);
+        bool inside=cover.Any(r=>r && r.enabled && Mathf.Abs(p.x-r.transform.position.x)<1.6f && Mathf.Abs(p.y-r.bounds.min.y)<2);
+        if(hit && inside)CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+        return inside;
     }
     public void PhaseTwo(){
         if(phaseTwo)return;
@@ -178,7 +210,7 @@ namespace EpochOfWar.Combat
     {
         if(gate || !driver)return;
         var frames=driver.CurrentClip switch {
-            HeroAnimClip.Idle=>still,HeroAnimClip.Run=>run,HeroAnimClip.Death=>down,
+            HeroAnimClip.Jump=>still,HeroAnimClip.Idle=>still,HeroAnimClip.Run=>run,HeroAnimClip.Death=>down,
             HeroAnimClip.RangedShot=>fire,HeroAnimClip.BowWalkAim=>fire,_=>slash};
         driver.targetRenderer.sprite=frames[driver.CurrentFrameIndex%frames.Length];
     }
@@ -187,7 +219,7 @@ namespace EpochOfWar.Combat
         if(finished || Time.timeScale<=0)return;
         if(!hero.IsAlive){dead=true;mark.enabled=false;return;}
         if(dead){
-            dead=false;
+            dead=false;engaged=false;
             if(stand && !eliteDown){flagSpent=false;stand.sprite=standUp;stand.GetComponent<CampaignSwitch>().enabled=true;}
             falling=false;
             if(!eliteDown && !waiting)foreach(var a in group)a.Restart();
@@ -199,6 +231,10 @@ namespace EpochOfWar.Combat
         }
         var pos=hero.transform.position;
         float x=pos.x;
+        if(!engaged && length>40 && wave==0 && x>=12){
+            engaged=true;
+            foreach(var unit in group)if(unit.IsAlive)unit.Cancel(.15f);
+        }
         if(length==40)Barrage(x);
         bool interact=Keyboard.current!=null && Keyboard.current.fKey.wasPressedThisFrame;
         if(bridge){
@@ -214,12 +250,14 @@ namespace EpochOfWar.Combat
             if(movement.IsGrounded && pos.y>=-.1f && (x<176 || (x>186 && x<264) || x>274)){
                 safe=new Vector3(x,.15f,0);falling=false;
             }
-            if(pos.y < -4.2f && !falling){
+            if(pos.y < -4.2f && (!falling || pos.y< -6)){
                 falling=true;
                 hero.RecoverFromFall(fallCost,safe);
                 return;
             }
         }
+        if(!gate && length==40 && interact && Mathf.Abs(x-signal.transform.position.x)<3)
+            signal.GetComponent<CampaignSwitch>().OnShotByHeroArrow(pos,Vector2.right,hero.gameObject);
         if(gate && !used && interact && Mathf.Abs(x-32)<3){
             Operate(0);lever.enabled=false;
         }

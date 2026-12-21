@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using EpochOfWar.Core;
 using EpochOfWar.Player;
@@ -134,7 +134,7 @@ namespace EpochOfWar.Combat
                     popup.Text.gameObject.SetActive(false);
             }
             foreach (HeroArrowProjectile arrow in arrows)
-                arrow.gameObject.SetActive(false);
+                if(arrow)arrow.gameObject.SetActive(false);
         }
 
         private void OnDestroy()

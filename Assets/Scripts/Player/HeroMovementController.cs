@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using UnityEngine;
@@ -107,6 +107,7 @@ namespace EpochOfWar.Player
 
         private void Update()
         {
+            if(EpochOfWar.Core.CampaignShell.Paused)return;
             if (usesSimulatedInput)
                 return;
 

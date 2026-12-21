@@ -21,7 +21,8 @@ namespace EpochOfWar.Combat
     public void Configure(BossData boss){secondary=boss.SecondaryDamage;heavy=boss.HeavyDamage;}
     void Rest(float seconds){move=Move.Rest;until=Time.time+seconds;}
     void Strike(int power){
-        if(struck)return;
+        if(struck || field.SafeStart)return;
+        Debug.Log($"ARES incoming scene={gameObject.scene.name} attacker={name} move={move} t={Time.time:F2} damage={power}");
         struck=true;
         DamageRules.ApplyHostileDamage(field.hero,Vector2.right*direction,4,gameObject,damage:power,attackId:DamageRules.NewAttackId());
     }
@@ -37,10 +38,10 @@ namespace EpochOfWar.Combat
                 if(now>=until)move=Move.Approach;
                 break;
             case Move.Approach:
-                direction=dx>=0?1:-1;art.flipX=direction>0;
+                direction=dx>=0?1:-1;art.flipX=direction<0;
                 struck=false;
                 if(second && !followRush && field.TryBarrage()){
-                    Rest(emperor?2.45f:3.55f);break;
+                    Rest(emperor?2.45f:Mathf.Max(3.55f,field.VolleyDelay()-.1f));break;
                 }
                 if(!emperor && !followRush){
                     followRush=true;
@@ -53,7 +54,7 @@ namespace EpochOfWar.Combat
             case Move.Volley:
                 first.Tick();clip=second?command:hit;
                 if(now>=until){
-                    first.Clear();if(!field.Covered()&&!field.hero.IsHiddenBySmoke)Strike(secondary);
+                    first.Clear();if(dx*direction>=0 && !field.Covered()&&!field.hero.IsHiddenBySmoke)Strike(secondary);
                     Rest(1.2f);
                 }
                 break;
@@ -123,10 +124,11 @@ namespace EpochOfWar.Combat
             first.Tick();extra.Tick();
             if(now>=windup){
                 first.Clear();
+                if(!grenade && ranged)CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
                 if(grenade)Grenade(targetX);
                 else if(kind==5){
                     float y=hero.transform.position.y;
-                    if(hero.transform.position.x>=230 && hero.transform.position.x<=266 &&
+                    if(dx*direction>=0 && hero.transform.position.x>=230 && hero.transform.position.x<=266 &&
                         (upper?y>=2.5f && y<5:y<2.5f) && !field.Covered())Strike(damage);
                 }
                 else if((ranged && dx*direction>=0 && Mathf.Abs(dx)<=16 && !field.Covered()) || (!ranged && Mathf.Abs(dx)<4 && Mathf.Abs(hero.transform.position.y-originY)<3))
@@ -142,7 +144,7 @@ namespace EpochOfWar.Combat
             }
         }else if(officer && slashNext && now>=until && Mathf.Abs(dx)<3 && (kind==4 || next-now>1.5f)){
             move=Move.Thrust;attackStart=now;struck=slashNext=false;direction=Mathf.Sign(dx);until=now+.6f;
-        }else if(Mathf.Abs(dx)>(ranged?15:2.3f) && kind!=5 && (!officer || now>=next)){
+        }else if(!(field.SafeStart && wave==0) && Mathf.Abs(dx)>(ranged?15:2.3f) && kind!=5 && (!officer || now>=next)){
             clip=walk;transform.position+=Vector3.right*(Mathf.Sign(dx)*Time.deltaTime*3.5f);
         }else if(now>=next && (kind!=5 || Mathf.Abs(dx)<=23)){
             move=Move.Windup;shooting=true;struck=slashNext=false;direction=Mathf.Sign(dx);
@@ -162,7 +164,7 @@ namespace EpochOfWar.Combat
                 first.Show(transform,field.sightline,transform.position.x+direction*8,originY+.25f,16,1.5f,dx<0);
             }
         }
-        art.flipX=(shooting || move==Move.Thrust)?direction>0:dx>0;
+        art.flipX=(shooting || move==Move.Thrust)?direction<0:dx<0;
         art.sprite=clip[(int)(((shooting || move==Move.Thrust)?now-attackStart:now)*10)%clip.Length];
     }
     Vector3 spawn;
@@ -197,8 +199,12 @@ namespace EpochOfWar.Combat
         if(!field.hero.IsAlive){ClearCues();return;}
         if(!shooting && !field.NearWave(this))return;
         var hero=field.hero;
+        if(field.SafeStart && shooting && Time.time>=windup){CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);first.Clear();shooting=false;next=Time.time+4.5f;return;}
         float dx=hero.transform.position.x-transform.position.x;
-        if(kind>=6){Boss(dx);return;}
+        if(kind>=6){
+            if(move==Move.Rest || move==Move.Stunned || move==Move.Approach)art.flipX=dx<0;
+            Boss(dx);return;
+        }
         Soldier(dx);
     }
  }
