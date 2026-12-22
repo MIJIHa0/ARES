@@ -16,6 +16,8 @@ namespace EpochOfWar.Combat
     [RequireComponent(typeof(HeroVitalsAndFervor))]
     public sealed class CombatHudController : MonoBehaviour
     {
+        private const float ToastDuration = 5f;
+
         private sealed class Bar
         {
             public Image Fill;
@@ -974,7 +976,7 @@ namespace EpochOfWar.Combat
             if (!toast)
                 BuildHud();
             toast.text = message;
-            toastUntil = Time.unscaledTime + 2.8f;
+            toastUntil = Time.unscaledTime + ToastDuration;
             toast.transform.parent.gameObject.SetActive(true);
         }
 

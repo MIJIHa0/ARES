@@ -1,0 +1,17 @@
+{
+  "name": "EpochOfWar.Tests.PlayMode",
+  "rootNamespace": "EpochOfWar.Tests.PlayMode",
+  "references": [
+    "EpochOfWar.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
@@ -40,7 +40,7 @@ namespace EpochOfWar.Combat
             case 4: door=true;used=false;break;
             case 0: fighters[0].Cancel(2.2f);used=true;break;
             case 1: cartMoving=true;cartStart=Time.time;break;
-            case 2: transform.Find("Middle span").gameObject.SetActive(true);break;
+            case 2: transform.Find("Middle span").gameObject.SetActive(true);used=false;break;
             case 3:
                 if (IsIronBridge)
                     CombatEventBus.RaiseCombatSound(CombatSound.IronBridgeWinch);
@@ -169,11 +169,6 @@ namespace EpochOfWar.Combat
         if(farm && wave==2)return en?"← Return to courtyard":"← 折返中庭旗台";
         return en?"Advance →":"继续向右 →";
     }
-    public bool NearWave(CampaignFighter actor)
-    {
-        // Keep bypassed troops pursuing. Do not wake distant troops ahead of the player.
-        return length==40 || actor.transform.position.x-hero.transform.position.x<32;
-    }
     public void CancelVolley()
     {
         foreach(var a in group)if(a.IsAlive && a.kind==0)a.Cancel(2.5f);
@@ -283,7 +278,11 @@ namespace EpochOfWar.Combat
             if(!door){if(!used){CombatEventBus.RaiseToast("向右击开后门锁 / Break the rear lock");used=true;}return;}
             used=false;
         }
-        if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf)return;
+        if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf){
+            if(!used)CombatEventBus.RaiseToast("F 放下中段铁桥 / Lower the middle iron span");
+            used=true;
+            return;
+        }
         if(lowering){
             if(Time.time<settles)return;
             transform.Find("Final span").gameObject.SetActive(true);

@@ -202,7 +202,6 @@ namespace EpochOfWar.Combat
     {
         if(!IsAlive || Time.timeScale<=0)return;
         if(!field.hero.IsAlive){ClearCues();return;}
-        if(!shooting && !field.NearWave(this))return;
         var hero=field.hero;
         if(field.SafeStart && shooting && Time.time>=windup){CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);first.Clear();shooting=false;next=Time.time+4.5f;return;}
         float dx=hero.transform.position.x-transform.position.x;
