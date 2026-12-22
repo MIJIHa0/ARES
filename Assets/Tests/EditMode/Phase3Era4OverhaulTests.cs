@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Reflection;
 using EpochOfWar.Combat;
 using EpochOfWar.Core;
@@ -148,13 +148,16 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsNull(go.transform.Find("Enemy Mini HP"));
                 Assert.IsTrue(fighter.ApplyDamage(Hit(1)).Applied);
                 var bar = go.transform.Find("Enemy Mini HP");
-                Assert.IsTrue(bar.gameObject.activeSelf);
+                if (fighter.kind >= 4)
+                    Assert.IsNull(bar);
+                else
+                    Assert.IsTrue(bar.gameObject.activeSelf);
                 var block = new MaterialPropertyBlock();
                 go.GetComponent<SpriteRenderer>().GetPropertyBlock(block);
                 Assert.AreEqual(1f, block.GetFloat("_HitFlash"));
                 Assert.AreEqual(Color.white, block.GetColor("_HitFlashColor"));
                 Assert.IsTrue(fighter.ApplyDamage(Hit(4)).Killed);
-                Assert.IsFalse(bar.gameObject.activeSelf);
+                Assert.IsTrue(bar == null || !bar.gameObject.activeSelf);
                 var renderer = go.GetComponent<SpriteRenderer>();
                 Assert.AreSame(fighter.death[0], renderer.sprite);
                 Assert.AreNotSame(fighter.death.Last(), renderer.sprite);
@@ -167,7 +170,7 @@ namespace EpochOfWar.Tests.EditMode
                     Assert.AreSame(fighter.death[i], renderer.sprite);
                 }
                 fighter.Restart();
-                Assert.IsFalse(bar.gameObject.activeSelf);
+                if (bar != null) Assert.IsFalse(bar.gameObject.activeSelf);
                 Assert.AreEqual(fighter.MaxHp, fighter.CurrentHp);
             }
             finally { Object.DestroyImmediate(go); }
@@ -186,6 +189,8 @@ namespace EpochOfWar.Tests.EditMode
                 var roots = scene.GetRootGameObjects();
                 T[] All<T>() where T : Component =>
                     roots.SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+                Assert.IsEmpty(All<KillZoneRespawnHandler>());
+                Assert.IsFalse(roots.Any(r => r.name.StartsWith("KillZone")));
                 var environment = roots.Single(r => r.name.StartsWith("Environment_"));
                 var layers = All<BattlefieldStageDirector>().Single().parallaxLayers;
                 Assert.AreEqual(3, layers.Length);

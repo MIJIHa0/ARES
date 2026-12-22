@@ -23,12 +23,13 @@ namespace EpochOfWar.Combat
         public bool IsAlive => CurrentHp > 0 && isActiveAndEnabled;
         public Bounds BodyBounds => GetComponent<BoxCollider2D>().bounds;
         public bool IsShootableActive => IsAlive && !cut && (id == 11 || Mechanism);
+        public bool IsCut => cut;
         bool Mechanism => id == 13 || id == 16 || id == 27 || id == 28;
         bool Soldier => id >= 24 && id <= 26;
         bool Dummy => id == 5 || id == 6 || id == 8 || id == 11 || id == 18 || id == 30 || id == 31;
         bool RopePost => id == 16 || id == 27;
 
-        float clock, flash, aim;
+        float clock, flash, aim, aimY;
         SpriteRenderer art;
         Collider2D bodyCollider;
         bool dodged, cut, dead;
@@ -59,6 +60,7 @@ namespace EpochOfWar.Combat
 
         public bool Warning => clock > 0 && clock <= 1.5f;
         public float Aim => aim;
+        public float AimY => aimY;
         public bool Recovery => clock > 2 && clock <= 3.5f;
         public bool Counter => Recovery && dodged;
 
@@ -88,6 +90,7 @@ namespace EpochOfWar.Combat
             clock = 0f;
             flash = 0f;
             aim = 0f;
+            aimY = 0f;
             idleTime = 0f;
             attackTime = 0f;
             hitElapsed = 0f;
@@ -219,6 +222,8 @@ namespace EpochOfWar.Combat
             if (CampaignShell.Paused) return;
             float dt = Time.deltaTime;
             flash -= dt;
+            if (!dead && !cut && owner != null)
+                UpdateFacing();
             if (!dead && !cut && owner != null && (id == 7 || Soldier))
                 UpdateAi(dt);
             UpdateAnimation(dt);
@@ -230,26 +235,52 @@ namespace EpochOfWar.Combat
                 RefreshHpBar();
         }
 
+        void UpdateFacing()
+        {
+            if (art == null || owner == null) return;
+            if (id == 9 || id == 24)
+                art.flipX = true;
+            else if (id == 7 || id == 19 || id == 25 || id == 26)
+                art.flipX = owner.X < transform.position.x;
+        }
+
         void UpdateAi(float dt)
         {
+            UpdateFacing();
             float distance = Mathf.Abs(owner.X - transform.position.x);
             if (clock <= 0f)
             {
                 if (distance > (id == 25 ? 10f : 4f) || (Soldier && owner.X < 120f)) return;
-                clock = 3.51f;
+                clock = 1.51f;
             }
             float previous = clock;
             clock -= dt;
             if (previous > 1.5f && clock <= 1.5f)
             {
-                aim = id == 25 ? owner.X : transform.position.x + Mathf.Sign(owner.X - transform.position.x) * 1.6f;
+                if (id == 25)
+                {
+                    aim = owner.X;
+                    aimY = owner.hero.transform.position.y;
+                }
+                else
+                {
+                    aim = transform.position.x + Mathf.Sign(owner.X - transform.position.x) * 1.6f;
+                    aimY = transform.position.y;
+                }
                 attackTime = 0f;
             }
             if (previous > 0f && clock <= 0f)
             {
-                dodged = Mathf.Abs(owner.X - aim) > (id == 25 ? 1.3f : 1.8f) || owner.hero.transform.position.y > 1.6f;
+                float heroY = owner.hero.transform.position.y;
+                bool verticalDodge = id == 25
+                    ? Mathf.Abs(heroY - aimY) > 1.6f
+                    : Mathf.Abs(heroY - transform.position.y) > 1.6f;
+                dodged = Mathf.Abs(owner.X - aim) > (id == 25 ? 1.3f : 1.8f) || verticalDodge ||
+                    (id == 7 && owner.InHeroDodgeWindow);
                 if (!dodged)
-                    owner.hero.ApplyDamage(new DamagePayload(id == 26 ? 18 : 9, 0, Vector2.left, 1, false, 0, 0, gameObject, false, DamageRules.NewAttackId()));
+                    owner.hero.ApplyDamage(new DamagePayload(id == 26 ? 18 : 9, 0,
+                        owner.X >= transform.position.x ? Vector2.right : Vector2.left, 1, false, 0, 0,
+                        gameObject, false, DamageRules.NewAttackId()));
                 if (id == 25)
                     LaunchArrow();
                 clock = 3.5f;
@@ -430,9 +461,10 @@ namespace EpochOfWar.Combat
         {
             if (arrowRoot == null || arrowSr == null) return;
             if (arrowFrames == null || arrowFrames.Length == 0) return;
-            Vector3 heroPos = owner != null && owner.hero != null ? owner.hero.transform.position : transform.position + Vector3.left * 4f;
+            float targetY = id == 25 ? aimY
+                : (owner != null && owner.hero != null ? owner.hero.transform.position.y : transform.position.y);
             arrowFrom = transform.position + new Vector3(0f, 1.45f, 0f);
-            arrowTo = new Vector3(aim, heroPos.y + 1.25f, 0f);
+            arrowTo = new Vector3(aim, targetY + 1.25f, 0f);
             arrowTime = 0f;
             arrowSr.sprite = arrowFrames[0];
             arrowRoot.gameObject.SetActive(true);

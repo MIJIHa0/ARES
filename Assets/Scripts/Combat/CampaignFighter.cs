@@ -1,4 +1,5 @@
-﻿using EpochOfWar.Core;
+using System.Collections.Generic;
+using EpochOfWar.Core;
 using UnityEngine;
 
 namespace EpochOfWar.Combat
@@ -9,6 +10,7 @@ namespace EpochOfWar.Combat
     public Sprite[] tracer, muzzle, single, dual, ring, grenade, wood, stone;
     public Sprite crater;
     public Material unlit;
+    [System.NonSerialized] readonly Dictionary<MonoBehaviour, List<GameObject>> activeViews = new();
 
     internal static void Pose(SpriteRenderer view, Sprite[] frames, float progress)
     {
@@ -31,11 +33,41 @@ namespace EpochOfWar.Combat
     internal void Play(MonoBehaviour owner, Sprite[] frames, Vector3 start, float duration,
         Vector3? end = null, bool left = false, int order = 10, System.Func<bool> cancelled = null)
     {
-        if (!Application.isPlaying || !owner.isActiveAndEnabled || frames == null || frames.Length == 0) return;
-        owner.StartCoroutine(Animate(owner.transform, frames, start, duration, end, left, order, cancelled));
+        if (!Application.isPlaying || !owner || !owner.isActiveAndEnabled || frames == null || frames.Length == 0) return;
+        owner.StartCoroutine(Animate(owner, owner.transform, frames, start, duration, end, left, order, cancelled));
     }
 
-    System.Collections.IEnumerator Animate(Transform parent, Sprite[] frames, Vector3 start, float duration,
+    internal void Clear(MonoBehaviour owner)
+    {
+        if (!owner || !activeViews.TryGetValue(owner, out var list)) return;
+        activeViews.Remove(owner);
+        if (list == null) return;
+        foreach (var view in list)
+        {
+            if (!view) continue;
+            if (Application.isPlaying) Object.Destroy(view);
+            else Object.DestroyImmediate(view);
+        }
+        list.Clear();
+    }
+
+    internal void ClearAll()
+    {
+        foreach (var list in activeViews.Values)
+        {
+            if (list == null) continue;
+            foreach (var view in list)
+            {
+                if (!view) continue;
+                if (Application.isPlaying) Object.Destroy(view);
+                else Object.DestroyImmediate(view);
+            }
+            list.Clear();
+        }
+        activeViews.Clear();
+    }
+
+    System.Collections.IEnumerator Animate(MonoBehaviour owner, Transform parent, Sprite[] frames, Vector3 start, float duration,
         Vector3? end, bool left, int order, System.Func<bool> cancelled)
     {
         var view = new GameObject(frames[0].name).AddComponent<SpriteRenderer>();
@@ -46,8 +78,23 @@ namespace EpochOfWar.Combat
         if (unlit) view.sharedMaterial = unlit;
         bool arc = frames == grenade;
         if (arc) view.transform.localScale = new Vector3(.42f, .42f, 1);
+        if (frames == tracer && end.HasValue)
+        {
+            Vector3 delta = end.Value - start;
+            view.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+        }
+        if (owner)
+        {
+            if (!activeViews.TryGetValue(owner, out var list) || list == null)
+            {
+                list = new List<GameObject>();
+                activeViews[owner] = list;
+            }
+            list.Add(view.gameObject);
+        }
         for (float age = 0; age < duration && cancelled?.Invoke() != true; age += Time.deltaTime)
         {
+            if (!view) yield break;
             float t = age / duration;
             Pose(view, frames, t);
             if (frames == tracer && frames.Length == 1) t = Mathf.Floor(t * 8) / 7;
@@ -56,7 +103,9 @@ namespace EpochOfWar.Combat
             view.transform.position = point;
             yield return null;
         }
-        Object.Destroy(view.gameObject);
+        if (owner && activeViews.TryGetValue(owner, out var tracked) && tracked != null)
+            tracked.Remove(view ? view.gameObject : null);
+        if (view) Object.Destroy(view.gameObject);
     }
  }
 
@@ -82,7 +131,7 @@ namespace EpochOfWar.Combat
 
     void RefreshBar()
     {
-        if (kind >= 6 || !IsAlive || CurrentHp >= MaxHp)
+        if (kind >= 4 || !IsAlive || CurrentHp >= MaxHp)
         {
             if (hpRoot) hpRoot.gameObject.SetActive(false);
             return;
@@ -197,7 +246,7 @@ namespace EpochOfWar.Combat
     BoxCollider2D box;
     SpriteRenderer art;
     CampaignField field;
-    int damage, poise, maxPoise;
+    int damage, poise, maxPoise, goldReward;
     Rigidbody2D body;
     EnemyCombatRules rules;
     float speed, desiredSpeed, recoilUntil, deathAge;
@@ -258,7 +307,11 @@ namespace EpochOfWar.Combat
     bool pair,upper,slashNext;
     float secondX,secondTime,lastOrder,attackStart;
     void ClearCues(){cueVersion++;first.Clear();extra.Clear();pair=false;}
-    void OnDisable()=>ClearCues();
+    void OnDisable()
+    {
+        ClearCues();
+        if (field && field.effects != null) field.effects.Clear(this);
+    }
     void Throw(float x)
     {
         int version = cueVersion;
@@ -276,7 +329,7 @@ namespace EpochOfWar.Combat
         bool grenade=kind==3||kind==4, officer=kind>=4;
         bool ranged=kind!=1;
         var clip=idle;
-        if(ranged && hero.IsHiddenBySmoke){Cancel(.5f);return;}
+        if(ranged && hero.IsHiddenBySmoke && (shooting || move != Move.Stunned)) Cancel(.5f);
         if(move==Move.Stunned && now<next){
             if(officer)clip=stagger;
         }else if(move==Move.Thrust){
@@ -374,17 +427,23 @@ namespace EpochOfWar.Combat
         art=GetComponent<SpriteRenderer>();box=GetComponent<BoxCollider2D>();
         spawn=transform.position;originY=spawn.y;
         body = ConfigureBody(box);
-        if (kind < 6 && rules == null)
+        var db = GameDataLoader.LoadAll();
+        if (kind >= 6)
+            goldReward = db.GetBoss(CampaignField.FighterId(kind))?.goldReward ?? 0;
+        else
         {
-            var db = GameDataLoader.LoadAll();
-            ConfigureSoldier(db.GetEnemy(CampaignField.FighterId(kind)), db.Enemies.combatRules,
-                db.GetEnemy("enm_e4_elite_grenadier_officer").moveSpeedPx / 16f);
+            var enemy = db.GetEnemy(CampaignField.FighterId(kind));
+            goldReward = enemy != null ? enemy.goldFirstClear : 0;
+            if (rules == null && enemy != null)
+                ConfigureSoldier(enemy, db.Enemies.combatRules,
+                    db.GetEnemy("enm_e4_elite_grenadier_officer").moveSpeedPx / 16f);
         }
         gameObject.SetActive(false);
     }
     public DamageResult ApplyDamage(in DamagePayload p)
     {
         if(!IsAlive || !isActiveAndEnabled || !p.IsPlayerAttack || p.Amount<=0)return default;
+        if (field && field.SafeStart) field.Engage();
         if(kind==6 && move==Move.Windup && (field.hero.transform.position.x-transform.position.x)*direction>0){
             if(!p.GuardBreak)return new DamageResult(false,true,false,false,false,0);
             Cancel(1.2f);
@@ -406,6 +465,7 @@ namespace EpochOfWar.Combat
             DeathFrame = 0;
             body.velocity = new Vector2(0, body.velocity.y);
             if (field) field.Defeated(this);
+            CombatEventBus.RaiseEnemyKilled(CampaignField.FighterId(kind), kind >= 4, goldReward);
         }
         else if (kind < 6)
         {

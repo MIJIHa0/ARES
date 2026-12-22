@@ -341,8 +341,8 @@ namespace EpochOfWar.Combat
             ribbonRect = NewRect("ObjectiveRibbon", parent);
             ribbonRect.anchorMin = ribbonRect.anchorMax = new Vector2(0.5f, 1f);
             ribbonRect.pivot = new Vector2(0.5f, 1f);
-            ribbonRect.anchoredPosition = new Vector2(0f, -14f);
-            ribbonRect.sizeDelta = new Vector2(880f, 124f);
+            ribbonRect.anchoredPosition = new Vector2(60f, -14f);
+            ribbonRect.sizeDelta = new Vector2(660f, 124f);
             AddDoubleBorder(ribbonRect, false);
 
             var stepRt = NewRect("StepProgress", ribbonRect);
@@ -353,11 +353,11 @@ namespace EpochOfWar.Combat
             stepLabel = AddText(stepRt, "STEP 01/24", 17, ColBronzeBright, TextAnchor.MiddleLeft, false);
 
             var goalRt = NewRect("GoalText", ribbonRect);
-            AnchorTop(goalRt, 0f, 34f, 824f, 42f);
-            goalLabel = AddText(goalRt, "", 23, ColIvory, TextAnchor.MiddleCenter, false);
+            AnchorTop(goalRt, 0f, 34f, 620f, 48f);
+            goalLabel = AddText(goalRt, "", 20, ColIvory, TextAnchor.MiddleCenter, true);
 
             keyPillRect = NewRect("KeyCapHintPill", ribbonRect);
-            AnchorTop(keyPillRect, 0f, 82f, 720f, 32f);
+            AnchorTop(keyPillRect, 0f, 84f, 620f, 32f);
             AddDoubleBorder(keyPillRect, false);
             var keyTextRt = NewRect("KeyText", keyPillRect);
             Stretch(keyTextRt, 10f, 3f, 10f, 3f);
@@ -514,7 +514,9 @@ namespace EpochOfWar.Combat
             {
                 var rack = training.Data.Weapons.weapons;
                 var w = rack[Mathf.Clamp(rackIndex, 0, rack.Length - 1)];
-                string weaponName = LocalizationService.IsEnglish ? w.id.Substring(7).Replace('_', ' ') : w.nameZh;
+                string weaponName = LocalizationService.IsEnglish
+                    ? (string.IsNullOrEmpty(w.nameEn) ? w.id.Substring(7).Replace('_', ' ') : w.nameEn)
+                    : w.nameZh;
                 string rackLabel = L("兵器架  |Weapon rack  ") + (rackIndex + 1) + "/" + rack.Length + "    " + weaponName + "    ›";
                 y = AddButtonRow(panel, y, bw, rackLabel, () =>
                 {
@@ -578,11 +580,22 @@ namespace EpochOfWar.Combat
         {
             const float width = 860f;
             var panel = FramedPanel(modalRoot, width, 120f);
-            float y = BuildModalHeader(panel, width, "渡口庇护所|Sanctuary", "试用装备，离开后归还|Loaned equipment stays here", 40f);
+            bool english = LocalizationService.IsEnglish;
+            var meleeData = training?.Data?.Weapons?.weapons?.FirstOrDefault(w => w.id == hero.EquippedMeleeWeaponId);
+            string meleeName = meleeData == null ? hero.EquippedMeleeWeaponId
+                : (english ? meleeData.nameEn : meleeData.nameZh);
+            if (string.IsNullOrEmpty(meleeName)) meleeName = hero.EquippedMeleeWeaponId;
+            string stats = english
+                ? "HP " + hero.CurrentHp + "/" + hero.MaxHp + "    Arrows " + hero.CurrentArrows + "/" + hero.MaxArrows +
+                  "    Fervor " + hero.Fervor.Points + "    Melee " + meleeName
+                : "生命 " + hero.CurrentHp + "/" + hero.MaxHp + "    箭 " + hero.CurrentArrows + "/" + hero.MaxArrows +
+                  "    战意 " + hero.Fervor.Points + "    近战 " + meleeName;
+            string subtitle = stats + "\n" + L("试用装备，离开后归还|Loaned equipment stays here");
+            float y = BuildModalHeader(panel, width, "渡口庇护所|Sanctuary", subtitle, 68f);
             float bw = width - 180f;
             y = AddButtonRow(panel, y, bw, "1   休整并保存|1   Rest and save", () => { hero.HealToFull(); hero.RefillArrows(); p.Save(); overlayDirty = true; }, true);
             y = AddButtonRow(panel, y, bw, "2   切换近战|2   Cycle melee", () => { combat.CycleMeleeWeapon(); overlayDirty = true; });
-            y = AddButtonRow(panel, y, bw, "3   补满战意|3   Fill fervor", () => { hero.Fervor.SetPoints(100); });
+            y = AddButtonRow(panel, y, bw, "3   补满战意|3   Fill fervor", () => { hero.Fervor.SetPoints(100); overlayDirty = true; });
             y = AddButtonRow(panel, y, bw, "4   离开|4   Leave", () => { SetPage(Page.Play); });
             y = AddButtonRow(panel, y, bw, "5   中 / EN", () => { LocalizationService.ToggleLanguage(); overlayDirty = true; });
             FinishModalPanel(panel, width, y + 22f);
@@ -668,7 +681,9 @@ namespace EpochOfWar.Combat
         bool shopClosed, preview;
         void Revisit(int step)
         {
-            p.step = step; p.beacon = false; p.arrows = 0; p.assisted = p.helpedFinal = false; Retry();
+            p.step = step; p.beacon = false; p.arrows = 0; p.assisted = p.helpedFinal = false;
+            p.anchorHp = 0; p.finished = false; p.roll = 0; p.resolved = 0;
+            Retry();
         }
 
         // ---------- Per-frame overlay refresh ----------
@@ -731,7 +746,9 @@ namespace EpochOfWar.Combat
             string goal = drilling
                 ? L("试用装备   ·   R / C / V   ·   F 归还|Loaned equipment   ·   R / C / V   ·   F to return")
                 : L(Goals[s]);
-            if (s == 22 && X > 146f && T(26).IsAlive)
+            if (s == 22 && p != null && p.helpedFinal)
+                goal = L("先射上方吊锅砸盾兵 → 上高台清弓手 → 斩精英 → 射白绳 → 点烽火|Shoot cauldron above shield → clear scaffold archer → beat elite → cut rope → light beacon");
+            else if (s == 22 && X > 146f && T(26).IsAlive)
                 goal = L("守卫旗仍在，返回击败精英|The elite still guards the beacon");
             goalLabel.text = goal;
 
@@ -750,9 +767,9 @@ namespace EpochOfWar.Combat
                 helpButtonRect.gameObject.SetActive(helpVisible);
             helpButtonLabel.text = L("需要提示？|Need help?");
             float ribbonHeight = helpVisible ? 162f : 124f;
-            ribbonRect.sizeDelta = new Vector2(880f, ribbonHeight);
+            ribbonRect.sizeDelta = new Vector2(660f, ribbonHeight);
             if (hasKey)
-                keyPillRect.anchoredPosition = new Vector2(0f, -(helpVisible ? 80f : 82f));
+                keyPillRect.anchoredPosition = new Vector2(0f, -84f);
             helpButtonRect.anchoredPosition = new Vector2(0f, -118f);
 
             hintLabel.text = english ? "[H] Guide  /  [Esc] Menu" : "[H] 指南  /  [Esc] 菜单";
@@ -838,9 +855,10 @@ namespace EpochOfWar.Combat
                 if (PlaceWorldWidget(activeMarkerRoot, messenger.position + Vector3.up * 3.05f, cam))
                     activeMarkerText.text = LocalizationService.IsEnglish ? "▼  Courier" : "▼  信使";
             }
-            else if (focus != null && focus.IsAlive)
+            else if (focus != null && focus.IsAlive && !focus.IsCut)
             {
-                if (PlaceWorldWidget(activeMarkerRoot, focus.BodyBounds.max + Vector3.up * 0.45f, cam))
+                Bounds b = focus.BodyBounds;
+                if (PlaceWorldWidget(activeMarkerRoot, new Vector3(b.center.x, b.max.y + 0.45f, 0f), cam))
                     activeMarkerText.text = focus.Counter
                         ? (LocalizationService.IsEnglish ? "⚔ Counter" : "⚔ 反击")
                         : "▼";
@@ -862,7 +880,7 @@ namespace EpochOfWar.Combat
                     widget.Root.gameObject.SetActive(true);
                     Vector3 bangWorld = t.BodyBounds.center + Vector3.up * (t.BodyBounds.extents.y + 0.65f);
                     PlaceWorldWidget(widget.Bang, bangWorld, cam, 40f);
-                    PlaceWorldWidget(widget.Bar, new Vector3(t.Aim, 0.12f, 0f), cam, 40f);
+                    PlaceWorldWidget(widget.Bar, new Vector3(t.Aim, (t.id == 25 ? t.AimY : t.transform.position.y) + 0.12f, 0f), cam, 40f);
                 }
             }
             for (int i = used; i < warningWidgets.Count; i++)

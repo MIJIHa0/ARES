@@ -1234,14 +1234,24 @@ namespace EpochOfWar.Core
             if (choice.freeUpgradeMelee)
             {
                 if (data.Trial != null && GetWeaponUpgradeLevel(State.equippedMeleeWeaponId) >= data.Trial.forgeLimit)
-                    State.gold += data.Trial.forgeGold[State.eraOrder == 2 ? 1 : 0];
+                    State.gold += data.Trial.forgeGold[State.eraOrder >= 2 ? 1 : 0];
                 else if (!TryUpgradeWeapon(State.equippedMeleeWeaponId, freeUpgrade: true))
                     State.gold += 90;
             }
 
             if (!string.IsNullOrEmpty(choice.triggerAmbushStageId))
             {
-                ambushStageId = choice.triggerAmbushStageId;
+                string resolvedAmbush = choice.triggerAmbushStageId;
+                if (State.eraOrder >= 2 && resolvedAmbush.StartsWith("Era1_", StringComparison.Ordinal))
+                {
+                    EraData currentEra = GetCurrentEra();
+                    string trialStage = LateTrial ? NextTrialStage() : null;
+                    if (!string.IsNullOrEmpty(trialStage))
+                        resolvedAmbush = trialStage;
+                    else if (currentEra?.commonStageIds is { Length: > 0 })
+                        resolvedAmbush = currentEra.commonStageIds[0];
+                }
+                ambushStageId = resolvedAmbush;
                 PrepareBattleEntry(ambushStageId, State.currentTileIndex, isBoss: false, bonusGold: choice.goldRewardBonus);
             }
 

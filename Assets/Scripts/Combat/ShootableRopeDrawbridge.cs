@@ -21,8 +21,16 @@ namespace EpochOfWar.Combat
         public int slot;
         public void RestoreLowered()
         {
-            OnShotByHeroArrow(Vector2.zero,Vector2.zero,null);
-            if(!IsLowered) FinishDrop();
+            if (IsLowered) return;
+            ropeCut = true;
+            dropElapsed = dropDurationSec;
+            if (ropeHitCollider) ropeHitCollider.enabled = false;
+            if (raisedLeafCollider) raisedLeafCollider.enabled = false;
+            HideRopeVisual();
+            IsLowered = true;
+            SetLeafAngle(loweredAngleDeg);
+            if (raisedAirWallCollider) raisedAirWallCollider.enabled = false;
+            if (walkableBridgeCollider) walkableBridgeCollider.enabled = true;
         }
         private bool ropeCut;
         private float dropElapsed;
@@ -56,8 +64,9 @@ namespace EpochOfWar.Combat
 
         private void Start()
         {
-            if (!IsLowered)
-                CombatEventBus.RaiseToast(LocalizationService.Get("hud.toast.drawbridge_dash_hint"));
+            if (IsLowered || RunStateService.Active?.FieldHas(1 << slot) == true)
+                return;
+            CombatEventBus.RaiseToast(LocalizationService.Get("hud.toast.drawbridge_dash_hint"));
         }
 
         public bool OnShotByHeroArrow(Vector2 hitPoint, Vector2 arrowDirection, GameObject shooter)
@@ -71,22 +80,26 @@ namespace EpochOfWar.Combat
                 ropeHitCollider.enabled = false;
             if (raisedLeafCollider)
                 raisedLeafCollider.enabled = false;
-            if (ropeVisual)
-            {
-                if (transform.IsChildOf(ropeVisual.transform) || bridgeLeafPivot.IsChildOf(ropeVisual.transform))
-                {
-                    if (ropeVisual.TryGetComponent(out SpriteRenderer renderer))
-                        renderer.enabled = false;
-                }
-                else
-                {
-                    ropeVisual.SetActive(false);
-                }
-            }
+            HideRopeVisual();
             CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
             if (dropDurationSec <= 0f)
                 FinishDrop();
             return true;
+        }
+
+        private void HideRopeVisual()
+        {
+            if (!ropeVisual) return;
+            if (transform.IsChildOf(ropeVisual.transform) ||
+                (bridgeLeafPivot && bridgeLeafPivot.IsChildOf(ropeVisual.transform)))
+            {
+                if (ropeVisual.TryGetComponent(out SpriteRenderer renderer))
+                    renderer.enabled = false;
+            }
+            else
+            {
+                ropeVisual.SetActive(false);
+            }
         }
 
         private void Update()
@@ -129,7 +142,9 @@ namespace EpochOfWar.Combat
                 walkableBridgeCollider.enabled = true;
             CombatEventBus.RaiseCombatSound(GetBridgeDropSound());
             WaterShockwaveBus.RaiseHeavyImpact(0.32f, Vector2.down);
-            CombatEventBus.RaiseToast("吊桥已放下 · 护城河通道开启");
+            CombatEventBus.RaiseToast(LocalizationService.IsEnglish
+                ? "Drawbridge lowered · Passage open"
+                : "吊桥已放下 · 通道开启");
         }
 
         private CombatSound GetBridgeDropSound()

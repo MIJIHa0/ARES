@@ -21,6 +21,7 @@ namespace EpochOfWar.Combat
         bool drilling;
         int rackIndex, tray, drillHp, drillEnergy, drillAmmo;
         string previousMelee, previousRanged;
+        string[] previousOwnedWeapons;
         CombatHudController hud;
         SpriteRenderer courierRenderer;
         float courierTimer;
@@ -35,6 +36,7 @@ namespace EpochOfWar.Combat
             {
                 previousMelee=hero.EquippedMeleeWeaponId;
                 previousRanged=hero.EquippedRangedWeaponId;
+                previousOwnedWeapons=training.State.ownedWeaponIds!=null?(string[])training.State.ownedWeaponIds.Clone():null;
                 drillHp=hero.CurrentHp;drillEnergy=hero.Fervor.Points;drillAmmo=hero.CurrentArrows;
             }
             drilling=true;
@@ -45,7 +47,7 @@ namespace EpochOfWar.Combat
             if (w.slot=="Melee") hero.EquippedMeleeWeaponId=w.id;
             else hero.EquippedRangedWeaponId=w.id;
             var ids=new[]{"item_war_salve","item_greek_fire_flask","item_ares_draught","item_iron_smoke_pot"};
-            for(int i=0;i<2;i++) training.State.activeItems[i]=new ActiveItemSlotState{itemId=ids[tray*2+i],charges=2};
+            for(int i=0;i<2;i++) training.State.activeItems[i]=new ActiveItemSlotState{itemId=ids[tray*2+i],charges=2,maxCharges=2};
             T(30).gameObject.SetActive(true);T(31).gameObject.SetActive(true);
             Health(50,hero.MaxArrows,tray==0?100:0);
             Place(102);
@@ -58,6 +60,8 @@ namespace EpochOfWar.Combat
             drilling=false;
             T(30).gameObject.SetActive(false);T(31).gameObject.SetActive(false);
             hero.EquippedMeleeWeaponId=previousMelee;hero.EquippedRangedWeaponId=previousRanged;
+            training.State.ownedWeaponIds=previousOwnedWeapons!=null?(string[])previousOwnedWeapons.Clone():System.Array.Empty<string>();
+            previousOwnedWeapons=null;
             training.State.activeItems=new[]{new ActiveItemSlotState(),new ActiveItemSlotState()};
             Health(drillHp,drillAmmo,drillEnergy);
             Place(103);
@@ -65,6 +69,7 @@ namespace EpochOfWar.Combat
         }
         public Transform messenger;
         public float X => hero.transform.position.x;
+        public bool InHeroDodgeWindow => combat != null && combat.InDodgeWindow;
         FerryTarget[] targets;
         FerryTarget T(int n)=>targets.First(t=>t.id==n);
         HeroMovementController move;
@@ -108,6 +113,9 @@ namespace EpochOfWar.Combat
         void Start()
         {
             BuildOverlayUi();
+            if (targets!=null)
+                foreach (var t in targets)
+                    if (t!=null) t.gameObject.SetActive(false);
             if (p!=null && !reload) SetPage(Page.Resume);
             else Begin();
             reload=false;
@@ -128,7 +136,6 @@ namespace EpochOfWar.Combat
         bool IsPointerOverFerryHud(Vector2 screenPosition)
         {
             if (page!=Page.Play) return true;
-            if (screenPosition.y>Screen.height*.84f || screenPosition.y<Screen.height*.18f) return true;
             if (UnityEngine.EventSystems.EventSystem.current!=null &&
                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) return true;
             return false;
@@ -173,16 +180,29 @@ namespace EpochOfWar.Combat
             if (overlayCanvasGo) overlayCanvasGo.SetActive(false);
             SceneManager.LoadScene("Tutorial_Ferry");
         }
+        static readonly System.Reflection.MethodInfo ResetAfterTeleportMethod =
+            typeof(HeroMovementController).GetMethod("ResetAfterTeleport",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic);
+        void ResetMovementAfterTeleport()
+        {
+            if (move == null) return;
+            if (ResetAfterTeleportMethod != null)
+                ResetAfterTeleportMethod.Invoke(move, null);
+        }
         void Place(float x,float y=.08f)
         {
+            combat?.InterruptAttack();
             move.Body.velocity=Vector2.zero;
             move.Body.position=new Vector2(x,y);
+            ResetMovementAfterTeleport();
             hero.transform.position=new Vector3(x,y,0);
         }
         void Health(int hp,int ammo,int energy)
         {
+            int gold=hero.Gold;
             hero.SetRespawnAnchor("ferry",hero.transform.position);
-            hero.ApplySaveData(new CheckpointSaveData{heroMaxHp=100,heroHp=hp,heroArrows=ammo});
+            hero.ApplySaveData(new CheckpointSaveData{heroMaxHp=100,heroHp=hp,heroArrows=ammo,gold=gold});
             hero.Fervor.SetPoints(energy);
         }
         void SetBeacon(bool on)
@@ -220,6 +240,7 @@ namespace EpochOfWar.Combat
         {
             p??=new FerryProgress();
             SetPage(Page.Play);
+            if (!GameDataLoader.BalancePreview) hero.MaxHp=100;
             Place(Spawn[Step],Step==2?1.34f:Step==3?2.8f:.08f);
             startArrows=hero.MaxArrows;
             west.SetActive(p.rope);
@@ -235,6 +256,7 @@ namespace EpochOfWar.Combat
         void Prepare()
         {
             idle=0;
+            if (Step==12 && hero.CurrentArrows>=hero.MaxArrows) hero.TryConsumeArrow();
             foreach (var t in targets)
             {
                 bool active=t.id==Step || t.id==9 && Step==10 || t.id==18 && Step==19 && hero.Fervor.Points<25 ||
@@ -249,7 +271,7 @@ namespace EpochOfWar.Combat
             if (Step==20)
             {
                 Health(50,hero.CurrentArrows,0);
-                training.State.activeItems[0]=new ActiveItemSlotState{itemId="item_war_salve",charges=1};
+                training.State.activeItems[0]=new ActiveItemSlotState{itemId="item_war_salve",charges=1,maxCharges=2};
             }
             if (Step==22 && p.anchorHp==0)
             {
@@ -271,7 +293,7 @@ namespace EpochOfWar.Combat
             Prepare();
             overlayDirty=true;
         }
-        void Drop(){ if (Step==3 && X>=14 && X<=20) dropped=true; }
+        void Drop(){ if (Step==3 && X>=10.5f && X<=20f) dropped=true; }
         void Flat(GameObject source,Vector3 at,float sign,WeaponData w,Sprite[] frames) => Shot(source,false);
         void Aim(GameObject source,Vector3 at,Vector2 dir,WeaponData w,Sprite[] frames) => Shot(source,true);
         void Shot(GameObject source,bool aim)
@@ -344,7 +366,7 @@ namespace EpochOfWar.Combat
             {
                 if (k.digit1Key.wasPressedThisFrame) { hero.HealToFull(); hero.RefillArrows(); p.Save(); overlayDirty=true; }
                 else if (k.digit2Key.wasPressedThisFrame) { combat.CycleMeleeWeapon(); overlayDirty=true; }
-                else if (k.digit3Key.wasPressedThisFrame) hero.Fervor.SetPoints(100);
+                else if (k.digit3Key.wasPressedThisFrame) { hero.Fervor.SetPoints(100); overlayDirty=true; }
                 else if (k.digit4Key.wasPressedThisFrame) SetPage(Page.Play);
                 else if (k.digit5Key.wasPressedThisFrame) LocalizationService.ToggleLanguage();
             }
@@ -404,8 +426,8 @@ namespace EpochOfWar.Combat
             }
             if (Step>=11 && Step<=17 || Step==22)
             {
-                float dist=Step==22?Mathf.Abs(X-130):Mathf.Min(Mathf.Abs(X-48),Mathf.Abs(X-62));
-                if (dist<(use?3:1) && hero.CurrentArrows<hero.MaxArrows)
+                float dist=Step==22?Mathf.Abs(X-130):Mathf.Min(Mathf.Abs(X-48),Mathf.Abs(X-58.2f));
+                if ((Step>=12 || use) && dist<(use?3:1) && hero.CurrentArrows<hero.MaxArrows)
                 {
                     hero.RefillArrows();
                     if (Step==12) Advance();
@@ -421,7 +443,7 @@ namespace EpochOfWar.Combat
             {
                 case 0: if (X>4) Advance(); break;
                 case 1: if (move.IsGrounded && X>5.5f && X<8.5f && y>1) Advance(); break;
-                case 2: if (move.IsGrounded && X>=10.5f && X<14 && y>2.4f) Advance(); break;
+                case 2: if (move.IsGrounded && X>=10.5f && X<=14.05f && y>2.4f) Advance(); break;
                 case 3: if (dropped && move.IsGrounded && y<.5f) Advance(); break;
                 case 4: if (X>18 && use) Advance(); break;
                 case 14: if (p.lit) Advance(); break;
@@ -435,7 +457,7 @@ namespace EpochOfWar.Combat
                 case 20:
                     if (X<=93 && (training.State.activeItems[0]==null || training.State.activeItems[0].charges<1 ||
                         training.State.activeItems[0].itemId!="item_war_salve"))
-                        training.State.activeItems[0]=new ActiveItemSlotState{itemId="item_war_salve",charges=1};
+                        training.State.activeItems[0]=new ActiveItemSlotState{itemId="item_war_salve",charges=1,maxCharges=2};
                     if (X>93 && k!=null && k.digit1Key.wasPressedThisFrame)
                     {
                         hero.TryUseActiveItemSlot(0);
@@ -459,9 +481,34 @@ namespace EpochOfWar.Combat
                     if (use && p.Ignite(Guards,!T(26).IsAlive,east.activeSelf && bridgeDelay<=0,Mathf.Abs(X-149)<2 && move.IsGrounded))
                     {
                         SetBeacon(true); p.Save(); signal=1.8f; move.MovementLocked=true;
-                        CombatEventBus.RaiseCombatSound(CombatSound.WoodBridgeDrop);
+                        CombatEventBus.RaiseCombatSound(CombatSound.BrazierIgnite);
                     }
                     break;
+            }
+        }
+        void FixedUpdate()
+        {
+            if (leaving) return;
+            ClampHeroX();
+        }
+        void ClampHeroX()
+        {
+            if (page!=Page.Play || p==null || hero==null || move==null || move.Body==null) return;
+            float cap=Limit[Mathf.Clamp(Step,0,Limit.Length-1)];
+            if (Step==22) cap=!Guards?131:!east.activeSelf || bridgeDelay>0?138:152;
+            float min=drilling?100:Step==22?112:Step>=18?72:Step>=11?46:0;
+            if (X<min || X>cap)
+            {
+                float clampedX=Mathf.Clamp(X,min,cap);
+                Vector2 v=move.Body.velocity;
+                if ((X<min && v.x<0f) || (X>cap && v.x>0f)) v.x=0f;
+                move.Body.velocity=v;
+                Vector2 bp=move.Body.position;
+                bp.x=clampedX;
+                move.Body.position=bp;
+                Vector3 tp=hero.transform.position;
+                tp.x=clampedX;
+                hero.transform.position=tp;
             }
         }
         void LateUpdate()
@@ -485,22 +532,7 @@ namespace EpochOfWar.Combat
             AnimateBeacon(Time.deltaTime);
             UpdateOverlay();
             if (page!=Page.Play || p==null) return;
-            float cap=Limit[Step];
-            if (Step==22) cap=!Guards?131:!east.activeSelf || bridgeDelay>0?138:152;
-            float min=drilling?100:Step==22?112:Step>=18?72:Step>=11?46:0;
-            if (X<min || X>cap)
-            {
-                float clampedX=Mathf.Clamp(X,min,cap);
-                Vector2 v=move.Body.velocity;
-                if ((X<min && v.x<0f) || (X>cap && v.x>0f)) v.x=0f;
-                move.Body.velocity=v;
-                Vector2 bp=move.Body.position;
-                bp.x=clampedX;
-                move.Body.position=bp;
-                Vector3 tp=hero.transform.position;
-                tp.x=clampedX;
-                hero.transform.position=tp;
-            }
+            ClampHeroX();
         }
     }
 }

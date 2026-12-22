@@ -375,7 +375,10 @@ namespace EpochOfWar.WorldMap
                     break;
                 case WorldMapNodeType.Battle:
                     string stage = runService.LateTrial ? runService.NextTrialStage() : node.stageId;
-                    if (!string.IsNullOrEmpty(stage)) LaunchBattleStage(stage, tileIndex, isBoss: false);
+                    if (!string.IsNullOrEmpty(stage))
+                        LaunchBattleStage(stage, tileIndex, isBoss: false);
+                    else if (runService.LateTrial)
+                        ContinueFinal();
                     break;
                 case WorldMapNodeType.Blacksmith:
                     runService.ApplyNodeWarSmoke(WorldMapNodeType.Blacksmith);
@@ -922,7 +925,7 @@ namespace EpochOfWar.WorldMap
             // Show the equipped weapons separately from merchandise.
             void EquippedIcon(string id, float x)
             {
-                var sprite = ResolveLateWeaponSprite(id);
+                var sprite = ResolveWeaponSprite(id);
                 if (!sprite) return;
                 var icon = AddGraphic(CreateRect(frame, id, Vector2.one * .5f,
                     new Vector2(x, 356f), new Vector2(48f, 48f)), Color.white);
@@ -1805,8 +1808,11 @@ namespace EpochOfWar.WorldMap
             UpdateLocationBanner(hoveredTileIndex >= 0 ? hoveredTileIndex : runService.State.currentTileIndex);
             SetRestingDieFace(runService.State.lastRolledDie);
             if (diceHintLabel)
+            {
+                diceHintLabel.gameObject.SetActive(!runService.State.campaignFinished);
                 diceHintLabel.text = LocalizationService.Get(runService.State.pendingBattleSuspended
                     ? "worldmap.battle.resume_hint" : "worldmap.dice.hint");
+            }
             if (langBtnLabel)
                 langBtnLabel.text = LocalizationService.Get("ui.lang.toggle");
         }

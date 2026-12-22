@@ -113,8 +113,34 @@ namespace EpochOfWar.Tests.EditMode
                     Assert.AreEqual(12,soldier.attackFrames.Length,$"id {soldierId} attack");
                     Assert.AreEqual(12,soldier.hitFrames.Length,$"id {soldierId} hurt");
                     Assert.AreEqual(12,soldier.deathFrames.Length,$"id {soldierId} death");
+                    var art=soldier.GetComponentInChildren<SpriteRenderer>(true);
+                    Assert.IsNotNull(art,$"id {soldierId} art renderer");
+                    Assert.IsTrue(art.flipX,$"id {soldierId} must face left toward the hero (flipX == true)");
                 }
                 Assert.Greater(soldierArrowFrameCount(targets.Single(t=>t.id==25)),0);
+
+                // Hanging target (Step 6) sits low enough for mid-air/landing JumpAttack and must not use the grounded dummy hit sheet.
+                var hanging=targets.Single(t=>t.id==6);
+                Assert.AreEqual(2.65f,hanging.transform.position.y,0.01f);
+                Assert.AreEqual(0,hanging.hitFrames.Length);
+
+                // Step 19 / Step 22 harbor warships must exist with fire-arrow volley wiring.
+                var crews=scene.GetRootGameObjects()
+                    .SelectMany(r=>r.GetComponentsInChildren<TriremeArcherCrew>(true)).ToArray();
+                Assert.AreEqual(2,crews.Length,"Tutorial_Ferry must contain two TriremeArcherCrew harbor warships");
+                Assert.IsTrue(crews.Any(c=>Mathf.Abs(c.transform.position.x-84f)<0.01f &&
+                    Mathf.Abs(c.transform.position.y+1.6f)<0.01f),"West harbor trireme must be anchored at (84, -1.6)");
+                Assert.IsTrue(crews.Any(c=>Mathf.Abs(c.transform.position.x-128f)<0.01f &&
+                    Mathf.Abs(c.transform.position.y+1.6f)<0.01f),"East harbor trireme must be anchored at (128, -1.6)");
+                foreach(var crew in crews)
+                {
+                    var crewSo=new SerializedObject(crew);
+                    var fire=crewSo.FindProperty("fireArrowFrames");
+                    Assert.IsNotNull(fire);
+                    Assert.Greater(fire.arraySize,0,"Trireme fireArrowFrames must be assigned");
+                    Assert.IsNotNull(crewSo.FindProperty("arrowMaterial").objectReferenceValue,"Trireme arrowMaterial must be assigned");
+                    Assert.IsNotNull(crewSo.FindProperty("crewRenderer").objectReferenceValue,"Trireme crewRenderer must be assigned");
+                }
                 Assert.IsNotNull(d.beaconRenderer);
                 Assert.IsNotNull(d.beaconOffSprite);
                 Assert.AreEqual(12,d.beaconLitFrames.Length);

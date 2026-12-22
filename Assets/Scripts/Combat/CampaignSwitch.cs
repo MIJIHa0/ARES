@@ -1,4 +1,4 @@
-﻿using EpochOfWar.Core;
+using EpochOfWar.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -22,7 +22,8 @@ namespace EpochOfWar.Combat
             if (Time.timeScale <= 0 || keyboard == null || !keyboard.fKey.wasPressedThisFrame ||
                 !IsShootableActive) return;
             var hero = boss ? boss.hero : owner.hero;
-            if (Mathf.Abs(hero.transform.position.x - transform.position.x) <= 3.2f)
+            if (Mathf.Abs(hero.transform.position.x - transform.position.x) <= 3.2f &&
+                Mathf.Abs(hero.transform.position.y - transform.position.y) <= 2.2f)
                 Activate();
         }
 

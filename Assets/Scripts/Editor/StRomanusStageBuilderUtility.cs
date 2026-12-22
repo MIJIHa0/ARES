@@ -80,7 +80,7 @@ namespace EpochOfWar.Editor
             director.catapultFireFrames = director.catapultBoulderFrames = Array.Empty<Sprite>();
             director.parallaxLayers = new[]
             {
-                Layer(env, "BG_Sky_StRomanusDusk", "Sky", .04f, 5.5f),
+                Layer(env, "BG_Sky_StRomanusDusk", "Sky", .04f, 6.75f),
                 Layer(env, "BG3_StRomanus_CityDomes", "BG3", .2f, -1.8f),
                 Layer(env, "BG2_StRomanus_BreachedWalls", "BG2", .45f, -2.4f)
             };
@@ -234,7 +234,7 @@ namespace EpochOfWar.Editor
             intro.FindProperty("mainCamera").objectReferenceValue = camera;
             intro.FindProperty("triggerX").floatValue = 10;
             intro.FindProperty("combatCameraX").floatValue = 20;
-            intro.FindProperty("panTargetPos").vector2Value = new Vector2(25, 3.6f);
+            intro.FindProperty("panTargetPos").vector2Value = new Vector2(25f, 4.5f);
             intro.FindProperty("introLocPrefix").stringValue = "boss.boss_e3_constantine_xi.intro.";
             intro.FindProperty("battleSubtitle").stringValue = "1453 年 5 月 29 日 · 圣罗曼努斯门终战";
             intro.FindProperty("bossTitlePrimary").stringValue = "君士坦丁十一世";

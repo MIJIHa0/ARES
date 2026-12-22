@@ -166,7 +166,12 @@ namespace EpochOfWar.Editor
                     float mid = pivot.GetComponent<BoxCollider2D>().offset.x;
                     if (port)
                     {
-                        latch.pontoon = Place(pivot, PortProp("PontoonBridge_Locked"), mid, -2.5f, 3);
+                        // Keep the floating pontoon on the unrotated bridge root so it stays at water level.
+                        var bridgeRoot = latch.bridge.transform.parent;
+                        foreach (var old in bridgeRoot.GetComponentsInChildren<SpriteRenderer>(true))
+                            if (old.name.Contains("PontoonBridge")) Object.DestroyImmediate(old.gameObject);
+                        float rootX = pivot.localPosition.x + mid;
+                        latch.pontoon = Place(bridgeRoot, PortProp("PontoonBridge_Locked"), rootX, -1.6f, 2);
                         latch.submerged = PortProp("PontoonBridge_Submerged");
                     }
                     else
@@ -184,7 +189,7 @@ namespace EpochOfWar.Editor
             {
                 r.transform.localScale = Vector3.one;
                 r.drawMode = SpriteDrawMode.Simple;
-                r.color = Color.white;
+                if (!r.name.Contains("StoneCoverBlock")) r.color = Color.white;
                 if (r.sharedMaterial != Unlit) r.sharedMaterial = Lit;
             }
             if (!EditorSceneManager.SaveScene(scene)) throw new IOException(path);

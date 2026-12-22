@@ -31,6 +31,14 @@ namespace EpochOfWar.Combat
         public ParticleSystem gateEmbers;
         SpriteRenderer view;
         float dustAge = -1f, debrisAge = -1f;
+        float spawnX;
+        Sprite cityGateIntactSprite;
+        MaterialPropertyBlock flash;
+        float flashUntil;
+        bool capturedSpawn, subscribed;
+        const float RockHitHeight = 2.2f;
+        static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
+        static readonly int HitFlashColorId = Shader.PropertyToID("_HitFlashColor");
 
         BossData data;
         EnemyCombatRules rules;
@@ -45,6 +53,10 @@ namespace EpochOfWar.Combat
 
         public void EnsureInitialized()
         {
+            EnsureSubscribed();
+            if (!capturedSpawn) { spawnX = transform.position.x; capturedSpawn = true; }
+            if (!cityGateIntactSprite && cityGateRenderer && CurrentPhase == 1)
+                cityGateIntactSprite = cityGateRenderer.sprite;
             if (data != null) return;
             var database = GameDataLoader.LoadAll();
             data = database.GetBoss(BossId);
@@ -60,6 +72,67 @@ namespace EpochOfWar.Combat
             body.position = Grounded(body.position.x);
             Enter(Move.Idle);
         }
+
+        void OnEnable() => EnsureSubscribed();
+        void OnDisable() => Unsubscribe();
+        void OnDestroy() => Unsubscribe();
+
+        void EnsureSubscribed()
+        {
+            if (subscribed) return;
+            subscribed = true;
+            CombatEventBus.OnHeroRespawned += HandleHeroRespawned;
+        }
+
+        void Unsubscribe()
+        {
+            if (!subscribed) return;
+            subscribed = false;
+            CombatEventBus.OnHeroRespawned -= HandleHeroRespawned;
+        }
+
+        void HandleHeroRespawned(string checkpointId, Vector3 position)
+        {
+            if (!this) return;
+            if (data == null) EnsureInitialized();
+            ResetEncounter();
+        }
+
+        void ResetEncounter()
+        {
+            if (data == null) return;
+            CurrentHp = MaxHp;
+            CurrentPhase = 1;
+            commandNext = false;
+            debrisAge = dustAge = -1f;
+            if (rock) rock.enabled = false;
+            if (shadow) shadow.enabled = false;
+            if (dust) dust.enabled = false;
+            if (cityGateRenderer && cityGateIntactSprite) cityGateRenderer.sprite = cityGateIntactSprite;
+            if (body) body.position = Grounded(spawnX);
+            facing = -1f;
+            if (view) view.flipX = facing < 0;
+            if (box) box.enabled = true;
+            flashUntil = 0f;
+            Flash(false);
+            Enter(Move.Idle, rules != null ? rules.recoverSeconds : 0f);
+            foreach (var latch in FindObjectsByType<SiegeLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (latch && latch.boss == this && latch.gameObject.scene == gameObject.scene)
+                    latch.ResetLock();
+        }
+
+        void Flash(bool on)
+        {
+            if (!view) return;
+            flash ??= new MaterialPropertyBlock();
+            view.GetPropertyBlock(flash);
+            flash.SetColor(HitFlashColorId, Color.white);
+            flash.SetFloat(HitFlashId, on ? 1f : 0f);
+            view.SetPropertyBlock(flash);
+            flashUntil = on ? Time.time + .08f : 0f;
+        }
+
+        float rockRadius => rules != null ? rules.heavyAttackRange : 1.5f;
 
         Vector2 Grounded(float x) => new Vector2(Mathf.Clamp(x, arenaMinX, arenaMaxX), groundY);
 
@@ -139,7 +212,11 @@ namespace EpochOfWar.Combat
                 float fall = t * 2 - 1;
                 // The final four cells are debris, played separately after damage lands.
                 rock.transform.position = impact + Vector3.up * (9f * (1 - fall * fall));
-                Pose(rock, fallingRockFrames, Mathf.Min(7, (int)(fall * 8)) / 12f);
+                if (fallingRockFrames != null && fallingRockFrames.Length > 0)
+                {
+                    int frame = Mathf.Clamp(Mathf.Min(7, (int)(fall * 8)), 0, fallingRockFrames.Length - 1);
+                    rock.sprite = fallingRockFrames[frame];
+                }
             }
         }
 
@@ -152,7 +229,12 @@ namespace EpochOfWar.Combat
             Pose(dust, dustFrames, 0);
         }
 
-        void Update() => Advance(intro || move == Move.Death ? Time.unscaledDeltaTime : Time.deltaTime);
+        void Update()
+        {
+            if (CampaignShell.Paused) return;
+            if (flashUntil > 0f && Time.time >= flashUntil) Flash(false);
+            Advance(intro || move == Move.Death ? Time.unscaledDeltaTime : Time.deltaTime);
+        }
 
         void Advance(float dt)
         {
@@ -160,7 +242,8 @@ namespace EpochOfWar.Combat
             if (rock && debrisAge >= 0)
             {
                 debrisAge += dt;
-                Pose(rock, fallingRockFrames, 8f / 12f + debrisAge);
+                if (fallingRockFrames != null && fallingRockFrames.Length > 0)
+                    rock.sprite = fallingRockFrames[Mathf.Clamp(8 + (int)(debrisAge * 12f), 0, fallingRockFrames.Length - 1)];
                 if (debrisAge >= 4f / 12f) { rock.enabled = false; debrisAge = -1; }
             }
             if (dust && dustAge >= 0)
@@ -176,9 +259,10 @@ namespace EpochOfWar.Combat
                 DrawPose();
                 return;
             }
+            if (hero && !hero.IsAlive) return;
             age += dt;
             DrawPose();
-            if (intro || !IsActive || !hero || !hero.IsAlive) return;
+            if (intro || !IsActive || !hero) return;
             switch (move)
             {
                 case Move.Idle:
@@ -211,19 +295,33 @@ namespace EpochOfWar.Combat
                     }
                     break;
                 case Move.Command:
-                    if (age >= duration)
+                    if (age < duration)
                     {
-                        if (rock)
+                        float t = duration > 0f ? age / duration : 1f;
+                        if (t >= .5f)
                         {
-                            debrisAge = 0;
-                            rock.transform.position = new Vector3(targetX, groundY);
-                            Pose(rock, fallingRockFrames, 8f / 12f);
+                            Vector3 point;
+                            if (rock) point = rock.transform.position;
+                            else
+                            {
+                                float fall = t * 2f - 1f;
+                                point = new Vector3(targetX, groundY + 9f * (1f - fall * fall), 0f);
+                            }
+                            RockFallHit(point, data.hazardDamage);
                         }
-                        Burst(new Vector3(targetX, groundY));
-                        WaterShockwaveBus.RaiseHeavyImpact(.42f, Vector2.down);
-                        Hit(targetX, rules.heavyAttackRange, Vector2.down, data.hazardDamage);
-                        Recover();
+                        break;
                     }
+                    if (rock)
+                    {
+                        debrisAge = 0;
+                        rock.transform.position = new Vector3(targetX, groundY);
+                        if (fallingRockFrames is { Length: > 8 }) rock.sprite = fallingRockFrames[8];
+                    }
+                    Burst(new Vector3(targetX, groundY));
+                    WaterShockwaveBus.RaiseHeavyImpact(.42f, Vector2.down);
+                    RockFallHit(rock ? rock.transform.position : new Vector3(targetX, groundY, 0f), data.hazardDamage);
+                    if (!struck) Hit(targetX, rules.heavyAttackRange, Vector2.down, data.hazardDamage);
+                    Recover();
                     break;
                 case Move.Stagger:
                     if (age >= duration) Recover();
@@ -241,6 +339,17 @@ namespace EpochOfWar.Combat
             if (!area.Intersects(heroBox.bounds)) return;
             struck = true;
             DamageRules.ApplyHostileDamage(hero, direction, rules.knockbackImpulse, gameObject,
+                damage: damage, attackId: DamageRules.NewAttackId());
+        }
+
+        void RockFallHit(Vector3 center, int damage)
+        {
+            if (struck || !heroBox || !hero || !hero.IsAlive) return;
+            var area = new Bounds(new Vector3(center.x, center.y, 0f),
+                new Vector3(rockRadius * 2f, RockHitHeight, 2f));
+            if (!area.Intersects(heroBox.bounds)) return;
+            struck = true;
+            DamageRules.ApplyHostileDamage(hero, Vector2.down, rules.knockbackImpulse, gameObject,
                 damage: damage, attackId: DamageRules.NewAttackId());
         }
 
@@ -264,6 +373,7 @@ namespace EpochOfWar.Combat
                 return new DamageResult(false, true, false, false, false, 0);
 
             CurrentHp -= damage;
+            Flash(true);
             if (!IsAlive)
             {
                 IsActive = false;

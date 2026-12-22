@@ -1,4 +1,4 @@
-﻿using EpochOfWar.Core;
+using EpochOfWar.Core;
 using EpochOfWar.Player;
 using UnityEngine;
 
@@ -17,10 +17,15 @@ namespace EpochOfWar.Combat
         public Sprite[] idle, walk, singleFlagOrder, doubleFlagOrder, saberCharge, stagger, death;
         public Sprite[] infantryVolley;
         public SpriteRenderer[] infantry;
+        public Sprite[] sightline;
         public Sprite flagSingle, flagDouble, cartIntact, cartCracked, cartDestroyed;
         public CampaignEffects effects = new CampaignEffects();
         SpriteRenderer art;
         int orderVersion;
+        MaterialPropertyBlock flash;
+        float flashUntil;
+        bool subscribed;
+        const float SaberHitHeight = 2.2f;
 
         void RefreshProps()
         {
@@ -59,6 +64,9 @@ namespace EpochOfWar.Combat
             int version = orderVersion;
             effects.Play(this, artillery ? effects.dual : effects.single, transform.position + Vector3.up * 5,
                 duration, cancelled: () => orderVersion != version);
+            if (sightline is { Length: > 0 })
+                effects.Play(this, sightline, new Vector3(impactX, .25f, 0), duration,
+                    cancelled: () => orderVersion != version);
             if (artillery)
                 effects.Play(this, effects.ring, new Vector3(impactX, .25f, 0), duration,
                     cancelled: () => orderVersion != version);
@@ -85,6 +93,15 @@ namespace EpochOfWar.Combat
         public string ActionName => move.ToString();
         public bool CanCutFlag => IsActive && IsAlive && !flagCut;
         public int DeathFrame { get; private set; }
+        public bool IsHeroCovered => hero && CoveredAt(hero.transform.position, false);
+
+        public string Objective()
+        {
+            bool en = LocalizationService.IsEnglish;
+            return CurrentPhase == 2
+                ? (en ? "Dodge artillery, cut the flag" : "避开炮击 · 砍断旗座")
+                : (en ? "Take cover on flag raise" : "举旗时躲入土垒");
+        }
 
         BossData data;
         EnemyCombatRules rules;
@@ -93,13 +110,45 @@ namespace EpochOfWar.Combat
         Move move;
         Vector2 spawn;
         float elapsed, duration, facing, impactX, walkSpeed;
-        bool intro, flagCut, dashNext, hit, retry, rewarded;
+        bool intro, flagCut, dashNext, hit, retry, rewarded, volleyFired;
         int cartHits;
+        static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
+        static readonly int HitFlashColorId = Shader.PropertyToID("_HitFlashColor");
 
         void Awake() => EnsureInitialized();
 
+        void OnEnable() => EnsureSubscribed();
+        void OnDisable()
+        {
+            Unsubscribe();
+            if (effects != null) effects.Clear(this);
+        }
+        void OnDestroy() => Unsubscribe();
+
+        void EnsureSubscribed()
+        {
+            if (subscribed) return;
+            subscribed = true;
+            CombatEventBus.OnHeroRespawned += HandleHeroRespawned;
+        }
+
+        void Unsubscribe()
+        {
+            if (!subscribed) return;
+            subscribed = false;
+            CombatEventBus.OnHeroRespawned -= HandleHeroRespawned;
+        }
+
+        void HandleHeroRespawned(string checkpointId, Vector3 position)
+        {
+            if (!this) return;
+            if (data == null) EnsureInitialized();
+            ResetEncounter();
+        }
+
         public void EnsureInitialized()
         {
+            EnsureSubscribed();
             if (data != null) return;
             var db = GameDataLoader.LoadAll();
             data = db.GetBoss(BossId);
@@ -114,6 +163,43 @@ namespace EpochOfWar.Combat
             art.flipX = true;
             RefreshProps();
             Pose();
+        }
+
+        void ResetEncounter()
+        {
+            if (data == null) return;
+            CurrentHp = MaxHp;
+            CurrentPhase = 1;
+            flagCut = dashNext = hit = retry = rewarded = false;
+            volleyFired = false;
+            cartHits = 0;
+            orderVersion++;
+            if (effects != null) effects.Clear(this);
+            RefreshProps();
+            if (flag) flag.enabled = true;
+            if (body)
+            {
+                body.velocity = Vector2.zero;
+                body.position = spawn;
+            }
+            transform.position = spawn;
+            facing = -1f;
+            if (art) art.flipX = true;
+            if (box) box.enabled = true;
+            flashUntil = 0f;
+            Flash(false);
+            Enter(IsActive ? Move.Walk : Move.Idle, rules != null ? rules.recoverSeconds : 0f);
+        }
+
+        void Flash(bool on)
+        {
+            if (!art) return;
+            flash ??= new MaterialPropertyBlock();
+            art.GetPropertyBlock(flash);
+            flash.SetColor(HitFlashColorId, Color.white);
+            flash.SetFloat(HitFlashId, on ? 1f : 0f);
+            art.SetPropertyBlock(flash);
+            flashUntil = on ? Time.time + .08f : 0f;
         }
 
         public void SetIntroPlaying(bool playing)
@@ -138,6 +224,7 @@ namespace EpochOfWar.Combat
             intro = false;
             IsActive = true;
             Enter(Move.Walk, rules.recoverSeconds);
+            CombatEventBus.RaiseToast(LocalizationService.Get("hud.objective.waterloo"));
         }
 
         void Enter(Move next, float seconds = 0)
@@ -147,6 +234,7 @@ namespace EpochOfWar.Combat
             elapsed = 0;
             duration = seconds;
             hit = false;
+            volleyFired = false;
             if (art)
             {
                 art.flipX = facing < 0;
@@ -171,6 +259,7 @@ namespace EpochOfWar.Combat
             if (!IsActive || !IsAlive || intro || !payload.IsPlayerAttack || payload.Amount <= 0) return default;
             int amount = Mathf.Min(CurrentHp, payload.AgainstBoss(MaxHp));
             CurrentHp -= amount;
+            Flash(true);
             if (!IsAlive)
             {
                 IsActive = false;
@@ -217,22 +306,31 @@ namespace EpochOfWar.Combat
             body.velocity = new Vector2((endpoint - body.position.x) / Time.fixedDeltaTime, body.velocity.y);
         }
 
-        bool Covered(Vector2 target)
+        bool Covered(Vector2 target) => CoveredAt(target, true);
+
+        bool CoveredAt(Vector2 target, bool apply)
         {
+            if (target.y >= 2.0f) return false;
             if (woodenCart && cartHits < 2 && Mathf.Abs(target.x - woodenCart.position.x) < 2)
             {
-                cartHits++;
-                RefreshProps();
-                effects.Play(this, effects.wood, woodenCart.position + Vector3.up, .4f);
-                CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
+                if (apply)
+                {
+                    cartHits++;
+                    RefreshProps();
+                    effects.Play(this, effects.wood, woodenCart.position + Vector3.up, .4f);
+                    CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
+                }
                 return true;
             }
             if (earthworks != null)
                 foreach (var wall in earthworks)
                     if (wall && Mathf.Abs(target.x - wall.position.x) < 1.6f)
                     {
-                        effects.Play(this, effects.stone, wall.position + Vector3.up, .4f);
-                        CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+                        if (apply)
+                        {
+                            effects.Play(this, effects.stone, wall.position + Vector3.up, .4f);
+                            CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+                        }
                         return true;
                     }
             return false;
@@ -244,7 +342,20 @@ namespace EpochOfWar.Combat
                 damage: damage, attackId: DamageRules.NewAttackId());
         }
 
-        void Update() => Advance(intro ? Time.unscaledDeltaTime : Time.deltaTime);
+        void FireOrderVolley(Vector2 target)
+        {
+            Volley();
+            CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
+            if (!hero.IsHiddenBySmoke && target.y < 2.5f && !Covered(target))
+                Strike(Vector2.right * facing, data.attackDamage);
+        }
+
+        void Update()
+        {
+            if (CampaignShell.Paused) return;
+            if (flashUntil > 0f && Time.time >= flashUntil) Flash(false);
+            Advance(intro ? Time.unscaledDeltaTime : Time.deltaTime);
+        }
 
         void Advance(float dt)
         {
@@ -268,25 +379,20 @@ namespace EpochOfWar.Combat
                 retry = true;
                 return;
             }
-            if (retry)
-            {
-                retry = flagCut = dashNext = false;
-                CurrentPhase = 1;
-                CurrentHp = MaxHp;
-                cartHits = 0;
-                RefreshProps();
-                body.position = spawn;
-                if (flag) flag.enabled = true;
-                Enter(Move.Walk, rules.recoverSeconds);
-            }
+            if (retry) ResetEncounter();
 
             Vector2 target = hero.transform.position;
             float dx = target.x - body.position.x;
             if (move == Move.SaberCharge && !hit && Mathf.Abs(dx) < rules.heavyAttackRange &&
-                Mathf.Abs(target.y - body.position.y) < rules.patrolRadius)
+                Mathf.Abs(target.y - body.position.y) < SaberHitHeight)
             {
                 hit = true;
                 Strike(Vector2.right * facing, data.attackDamage);
+            }
+            if (move == Move.DoubleFlagOrder && !volleyFired && elapsed >= 1.5f)
+            {
+                volleyFired = true;
+                FireOrderVolley(target);
             }
             if (elapsed < duration) return;
             switch (move)
@@ -297,17 +403,23 @@ namespace EpochOfWar.Combat
                     else
                     {
                         impactX = target.x;
-                        Enter(CurrentPhase == 1 ? Move.SingleFlagOrder : Move.DoubleFlagOrder, 1.5f);
+                        if (CurrentPhase == 1) Enter(Move.SingleFlagOrder, 1.5f);
+                        else Enter(Move.DoubleFlagOrder, 2.25f);
                     }
                     break;
                 case Move.SingleFlagOrder:
+                    FireOrderVolley(target);
+                    dashNext = true;
+                    Enter(Move.Idle, rules.rangedCooldownSeconds);
+                    break;
                 case Move.DoubleFlagOrder:
-                    Volley();
-                    if (move == Move.DoubleFlagOrder) effects.Impact(this, new Vector3(impactX, 0, 0));
-                    CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
-                    if (!hero.IsHiddenBySmoke && target.y < 2.5f && !Covered(target))
-                        Strike(Vector2.right * facing, data.attackDamage);
-                    if (move == Move.DoubleFlagOrder && Mathf.Abs(target.x - impactX) < 2 && target.y < 2.5f)
+                    if (!volleyFired)
+                    {
+                        volleyFired = true;
+                        FireOrderVolley(target);
+                    }
+                    effects.Impact(this, new Vector3(impactX, 0, 0));
+                    if (Mathf.Abs(target.x - impactX) < 2 && target.y < 2.5f)
                         Strike(Vector2.up, data.hazardDamage);
                     dashNext = true;
                     Enter(Move.Idle, rules.rangedCooldownSeconds);

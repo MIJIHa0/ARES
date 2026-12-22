@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -80,14 +80,15 @@ namespace EpochOfWar.Editor
         r.sortingOrder=order;
         return r;
     }
-    static void Floor(string tile,float start,float end,float y=0,bool thin=false)
+    static void Floor(string tile,float start,float end,float y=0,bool thin=false,float? visualStart=null,float? visualEnd=null)
     {
         var size = Frames(tile)[0].bounds.size;
         float width=size.x;
+        float drawStart=visualStart??start, drawEnd=visualEnd??end;
         var root=Node(tile+" "+start,terrain,0,0);
-        for(float x=start;x<end;x+=width)
+        for(float x=drawStart;x<drawEnd;x+=width)
         {
-            Art(tile,Mathf.Min(x+width/2,end-width/2),y-size.y,-3,root.transform);
+            Art(tile,Mathf.Min(x+width/2,drawEnd-width/2),y-size.y,-3,root.transform);
         }
         root.layer=thin?11:10;
         var c=root.AddComponent<BoxCollider2D>();
@@ -158,12 +159,13 @@ namespace EpochOfWar.Editor
 
     static void Waterloo(GameObject hero, Camera camera)
     {
-        Floor("TILE_Waterloo_MudSlope",0,40);
+        Floor("TILE_Waterloo_MudSlope",0,40,visualStart:-4f,visualEnd:46f);
         var go = Node("Marshal Ney", enemies, 26, 0);
         go.layer = 9;
         var ney = go.AddComponent<WaterlooBossController>();
         ney.hero = hero.GetComponent<HeroVitalsAndFervor>();
         ney.effects = Effects();
+        ney.sightline = Frames("VFX_E4_GroundSightline_8f_Sheet");
         Sprite[] Clip(string suffix) => Frames("BOSS_E4_MarshalNey_" + suffix + "_Sheet");
         ney.idle = Clip("Idle_12f");
         ney.walk = Clip("Walk_12f");
@@ -371,10 +373,18 @@ namespace EpochOfWar.Editor
             var old=Root("Landmarks");
             if (!old.transform.Find(name+"_Start") || !old.transform.Find("ArrowQuiver_1"))
                 throw new InvalidOperationException("Missing checkpoint template in " + path);
+            foreach (var handler in Object.FindObjectsByType<KillZoneRespawnHandler>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (handler && handler.gameObject.scene == scene)
+                    Object.DestroyImmediate(handler.gameObject);
             foreach (var root in roots)
-                if (root.name == "Terrain" || root.name == "Encounters" || root.name == name || root.name == "Horizon" ||
+            {
+                if (!root) continue;
+                if (root.name.StartsWith("KillZone") || root.name == "Terrain" || root.name == "Encounters" ||
+                    root.name == name || root.name == "Horizon" ||
                     root.name.StartsWith("Environment_") || root.name.StartsWith("GlobalLight2D_"))
                     Object.DestroyImmediate(root);
+            }
             // Guarantee zero leftover Global Light2Ds before EnvironmentFor adds the single era Global Light2D
             foreach (var oldGlobal in Object.FindObjectsOfType<Light2D>(true)
                          .Where(l => l.lightType == Light2D.LightType.Global)
@@ -449,6 +459,10 @@ namespace EpochOfWar.Editor
                 foreach(int x in new[]{14,46,76,144,182,213,241})Art("PROP_Farm_StoneWall",x,0);
                 foreach (int x in new[]{28,57,97,128,169,225}) Art("PROP_Farm_LowWall",x,0);
                 field.eastFence = Art("PROP_Farm_EastFence_Closed",178,0);
+                field.eastFence.gameObject.layer = 10;
+                var fenceBox = field.eastFence.gameObject.AddComponent<BoxCollider2D>();
+                fenceBox.size = field.eastFence.sprite.bounds.size;
+                fenceBox.offset = field.eastFence.sprite.bounds.center;
                 field.fenceDown = Frames("PROP_Farm_EastFence_Lowered")[0];
                 field.lowerFlag = Frames("PROP_Farm_CourtyardFlag_Lower_12f_Sheet");
                 field.wood=Art("PROP_Farm_WoodenCart_Intact",115,0);

@@ -1,5 +1,6 @@
 #nullable disable
 using EpochOfWar.Core;
+using EpochOfWar.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -19,21 +20,42 @@ namespace EpochOfWar.Combat
         public Vector3 releasedOffset;
         Sprite original;
         Vector3 home;
+        bool released;
+        bool captured;
 
         public WeakPointTag MechanismTag => WeakPointTag.ChainAnchor;
-        public bool IsShootableActive => isActiveAndEnabled && (bridge ? bridge.IsShootableActive :
-            boss ? boss.IsActive && boss.IsAlive : counterweight && counterweight.Active);
+        public bool IsShootableActive
+        {
+            get
+            {
+                EnsureCaptured();
+                if (!isActiveAndEnabled || released) return false;
+                if (bridge) return bridge.IsShootableActive;
+                if (boss) return boss.IsActive && boss.IsAlive;
+                return counterweight != null;
+            }
+        }
 
         void Awake()
         {
-            original = GetComponent<SpriteRenderer>().sprite;
+            EnsureCaptured();
+        }
+
+        void EnsureCaptured()
+        {
+            if (captured) return;
+            captured = true;
+            var renderer = GetComponent<SpriteRenderer>();
+            if (renderer) original = renderer.sprite;
             home = transform.localPosition;
         }
 
         public void ResetLock()
         {
+            EnsureCaptured();
             GetComponent<SpriteRenderer>().sprite = original;
             transform.localPosition = home;
+            released = false;
             enabled = true;
         }
 
@@ -47,16 +69,18 @@ namespace EpochOfWar.Combat
             if (!IsShootableActive) return false;
             if (bridge) return bridge.OnShotByHeroArrow(p, d, source);
             if (boss) boss.TriggerCounterweightStagger(2.4f);
-            else if (!counterweight.BreakGun()) return false;
+            else if (counterweight && !counterweight.BreakGun()) return false;
             Release();
             return true;
         }
 
         void Release()
         {
+            EnsureCaptured();
             if (open) GetComponent<SpriteRenderer>().sprite = open;
             if (companion) companion.sprite = companionOpen;
             transform.localPosition += releasedOffset;
+            released = true;
             enabled = false;
         }
 
@@ -72,11 +96,25 @@ namespace EpochOfWar.Combat
                 }
                 return;
             }
-            if (!boss || !IsShootableActive || !boss.hero || !boss.hero.IsAlive ||
-                Time.timeScale <= 0f || Keyboard.current?.fKey.wasPressedThisFrame != true) return;
-            Vector2 p = boss.hero.transform.position;
-            if (Vector2.Distance(p, transform.position) < 4f)
-                OnShotByHeroArrow(p, Vector2.down, boss.hero.gameObject);
+            if (!IsShootableActive || Time.timeScale <= 0f ||
+                Keyboard.current?.fKey.wasPressedThisFrame != true) return;
+            HeroVitalsAndFervor hero = boss && boss.hero ? boss.hero : null;
+            if (!hero || hero.gameObject.scene != gameObject.scene)
+            {
+                hero = null;
+                foreach (var candidate in FindObjectsByType<HeroVitalsAndFervor>(
+                             FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    if (candidate && candidate.gameObject.scene == gameObject.scene)
+                    {
+                        hero = candidate;
+                        break;
+                    }
+            }
+            if (!hero || !hero.IsAlive) return;
+            Vector2 p = hero.transform.position;
+            if (Mathf.Abs(p.x - transform.position.x) < 4f &&
+                Mathf.Abs(p.y - transform.position.y) <= 2.5f)
+                OnShotByHeroArrow(p, Vector2.down, hero.gameObject);
         }
     }
 }

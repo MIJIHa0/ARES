@@ -297,7 +297,7 @@ namespace EpochOfWar.Editor
             Pier("Pier_LowDeck", 5.5f, 8.5f, 1.25f);
             Pier("Pier_HighDeck_West", 10.5f, 14f, 2.7f);
             Pier("Pier_HighDeck_East", 14f, 20f, 2.7f);
-            Pier("Pier_MidScaffold", 39f, 43f, 2f);
+            Pier("Pier_MidScaffold", 37.5f, 41.2f, 2f);
             Pier("Pier_BeaconScaffold", 125f, 129f, 2f);
 
             GameObject Bridge(string name, float centerX, float centerY)
@@ -333,7 +333,7 @@ namespace EpochOfWar.Editor
             if (quiverSprite != null)
             {
                 int qi = 1;
-                foreach (float qx in new[] { 48f, 62f, 130f })
+                foreach (float qx in new[] { 48f, 58.2f, 130f })
                     AddRenderer(Place(world, "ArrowQuiver_" + (qi++), qx, 0f), quiverSprite, lit, "Play", 6);
             }
             else Debug.LogWarning("[Ferry] Missing PROP_ArrowQuiver_Full.");
@@ -465,7 +465,7 @@ namespace EpochOfWar.Editor
                 target.barMaterial = unlit;
                 Transform art = Place(node, "Art", x, groundY);
                 art.localPosition = Vector3.zero;
-                AddRenderer(art, idle[0], lit, "Play", 8);
+                AddRenderer(art, idle[0], lit, "Play", 8, flipX: true);
                 return target;
             }
 
@@ -476,8 +476,8 @@ namespace EpochOfWar.Editor
             Dummy(18, 77f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(30, 105f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(31, 109f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
-            Dummy(6, 29f, 3.3f, hangingTarget, dummyHit, 1.6f, 2.2f, 0f, -1.5f, "HangingTarget");
-            GallowsPost(29f, 4.3f);
+            Dummy(6, 29f, 2.65f, hangingTarget, null, 1.8f, 2.4f, -0.35f, -1.35f, "HangingTarget");
+            GallowsPost(29f, 3.85f);
             // Hanging cauldrons (grounded on timber gallows posts so they never float in empty air)
             Dummy(13, 56f, 4f, hangingCauldron, null, 1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
             GallowsPost(56f, 5.1f);
@@ -493,6 +493,58 @@ namespace EpochOfWar.Editor
             Enemy(24, "ENM_E1_Sel_Shield", 122f, 0f, 1.4f, 3.0f, "TowerShield");
             Enemy(25, "ENM_E1_Sel_Archer", 127f, 2f, 1.2f, 2.6f, "FireArcher", true);
             Enemy(26, "ENM_E1_Sel_Spear", 135f, 0f, 1.5f, 2.9f, "ElitePhalanxSpearman");
+
+            // ---------- Harbor warships with TriremeArcherCrew (Step 19 volley, Step 22 backdrop) ----------
+            void HarborWarship(string name, float x, float y)
+            {
+                Sprite hullSprite = First("PROP_Trireme_Galley");
+                if (hullSprite == null)
+                    throw new InvalidOperationException("[Ferry] Missing PROP_Trireme_Galley sprite.");
+                Sprite[] crewIdle = Sheet("PROP_ShipArcherCrew_Idle_16f_Sheet");
+                Sprite[] crewVolley = Sheet("PROP_ShipArcherCrew_Volley_16f_Sheet");
+                Sprite[] crewFireArrows = Sheet("VFX_HostileFireArrow_8f_Sheet");
+                if (crewIdle.Length == 0 || crewVolley.Length == 0 || crewFireArrows.Length == 0)
+                    throw new InvalidOperationException("[Ferry] Missing Trireme archer crew / fire arrow sheets.");
+
+                Transform ship = Place(world, name, x, y);
+                Transform hull = Place(ship, "Hull", x, y);
+                hull.localPosition = Vector3.zero;
+                AddRenderer(hull, hullSprite, lit, "PlayBack", 2);
+
+                Transform crewNode = Place(ship, "TriremeArcherCrew", x, y);
+                crewNode.localPosition = Vector3.zero;
+                SpriteRenderer crewSr = AddRenderer(crewNode, crewIdle[0], lit, "PlayBack", 5);
+
+                var muzzles = new List<Transform>();
+                Vector2[] muzzleOffsets = { new Vector2(-1.6f, 1.65f), new Vector2(0f, 1.85f), new Vector2(1.6f, 1.65f) };
+                for (int i = 0; i < muzzleOffsets.Length; i++)
+                {
+                    Transform muzzle = Place(crewNode, "ArcherMuzzle_" + i, x + muzzleOffsets[i].x, y + muzzleOffsets[i].y);
+                    muzzle.localPosition = new Vector3(muzzleOffsets[i].x, muzzleOffsets[i].y, 0f);
+                    muzzles.Add(muzzle);
+                }
+
+                var crew = crewNode.gameObject.AddComponent<TriremeArcherCrew>();
+                var crewSo = new SerializedObject(crew);
+                crewSo.FindProperty("crewRenderer").objectReferenceValue = crewSr;
+                SetSpriteArray(crewSo.FindProperty("idleFrames"), crewIdle);
+                SetSpriteArray(crewSo.FindProperty("volleyFrames"), crewVolley);
+                SetSpriteArray(crewSo.FindProperty("fireArrowFrames"), crewFireArrows);
+                crewSo.FindProperty("fps").floatValue = 16f;
+                crewSo.FindProperty("releaseFrameIndex").intValue = 8;
+                crewSo.FindProperty("maxSupportRangeX").floatValue = 40f;
+                crewSo.FindProperty("arrowSortingLayer").stringValue = "PlayFront";
+                crewSo.FindProperty("arrowSortingOrder").intValue = 14;
+                crewSo.FindProperty("arrowMaterial").objectReferenceValue = unlit;
+                var muzzleProp = crewSo.FindProperty("archerMuzzleOffsets");
+                muzzleProp.arraySize = muzzles.Count;
+                for (int i = 0; i < muzzles.Count; i++)
+                    muzzleProp.GetArrayElementAtIndex(i).objectReferenceValue = muzzles[i];
+                crewSo.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(crew);
+            }
+            HarborWarship("HarborTrireme_West", 84f, -1.6f);
+            HarborWarship("HarborTrireme_East", 128f, -1.6f);
 
             // ---------- Warm Aegean sunset URP 2D Lights ----------
             var fires = new List<Light2D>();
@@ -581,6 +633,13 @@ namespace EpochOfWar.Editor
                     artPaths[name] = path;
                 }
             }
+        }
+
+        static void SetSpriteArray(SerializedProperty prop, Sprite[] sprites)
+        {
+            prop.arraySize = sprites.Length;
+            for (int i = 0; i < sprites.Length; i++)
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
         }
 
         static BattlefieldStageDirector.ParallaxLayerBinding Parallax(string label, Transform layerRoot, float x, float y)

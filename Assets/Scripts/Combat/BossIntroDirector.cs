@@ -116,6 +116,8 @@ namespace EpochOfWar.Combat
 
         private void LateUpdate()
         {
+            if (CampaignShell.Paused)
+                return;
             bool bossReady = (!boss && !agincourtBoss && customBoss == null) ||
                 (boss && boss.IsAlive && !boss.IsActive) ||
                 (agincourtBoss && agincourtBoss.IsAlive && !agincourtBoss.IsActive) ||
@@ -173,7 +175,7 @@ namespace EpochOfWar.Combat
                 // The Rendering assembly owns the optional camera rig and is outside Combat's dependencies.
                 followsHero = mainCamera.GetComponent("PixelSafeCameraRig") is Behaviour rig && rig.isActiveAndEnabled;
                 startCameraPosition = cameraPositionBeforeOverride = mainCamera.transform.position;
-                combatCameraPosition = new Vector3(combatCameraX, panTargetPos.y, startCameraPosition.z);
+                combatCameraPosition = new Vector3(combatCameraX, followsHero ? startCameraPosition.y : panTargetPos.y, startCameraPosition.z);
             }
             if (boss)
                 boss.SetIntroPlaying(true);

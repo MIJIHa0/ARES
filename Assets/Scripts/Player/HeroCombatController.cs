@@ -174,6 +174,7 @@ namespace EpochOfWar.Player
                         ResumeLocomotion();
                     break;
                 case HeroCombatState.JumpAttack:
+                    SweepMelee();
                     if (movement.IsGrounded)
                         LandPlunge();
                     break;
@@ -665,8 +666,10 @@ namespace EpochOfWar.Player
         private void StartCombo(int step)
         {
             int clipLength = animator.GetClipLength(HeroAnimClip.Combo30);
-            int firstFrame = GetComboBoundary(clipLength, step);
-            int lastFrame = Mathf.Max(firstFrame, GetComboBoundary(clipLength, step + 1) - 1);
+            int firstFrame = clipLength <= 12 && comboStepCount > 1 ? 0 : GetComboBoundary(clipLength, step);
+            int lastFrame = clipLength <= 12 && comboStepCount > 1
+                ? Mathf.Max(0, clipLength - 1)
+                : Mathf.Max(firstFrame, GetComboBoundary(clipLength, step + 1) - 1);
             int cancelPct = equippedMelee?.id == LongswordId ? 32 : (equippedMelee?.id == WarhammerId ? 58 : 45);
             comboHitAtFrame = firstFrame + Mathf.Max(0, lastFrame - firstFrame) / 3;
             int rawCancel = firstFrame + Mathf.Max(2, (lastFrame - firstFrame) * cancelPct / 100);

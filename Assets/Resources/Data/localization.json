@@ -2653,7 +2653,7 @@
     { "key": "hud.siege.spans_remaining", "zh": "精英已击败。放下剩余吊桥，再到右侧旗帜结算。", "en": "Commander defeated. Lower the remaining drawbridge, then reach the flag." },
     { "key": "hud.siege.reach_flag", "zh": "前往最右侧旗帜，结束本关。", "en": "Reach the flag at the far right to finish the stage." },
     { "key": "hud.objective.romanus", "zh": "利用配重机关打断进攻，击败君士坦丁十一世。", "en": "Use the counterweight to interrupt the attack and defeat Constantine XI." },
-    { "key": "hud.objective.farm", "zh": "打开后门，回到中庭旗台击败军官，再向右撤离。", "en": "Open the rear door, defeat the officer by the courtyard flag, then leave to the right." },
+    { "key": "hud.objective.farm", "zh": "穿过中庭打开后门，击溃守军并击败右侧谷仓近卫军官。", "en": "Cross the courtyard, unlock the rear door, and defeat the Guard Officer by the east barn." },
     { "key": "hud.objective.iron_bridge", "zh": "放下中段桥，击败指挥官，再按 F 操作末端绞盘。", "en": "Lower the middle span, defeat the commander, then press F at the final winch." },
     { "key": "hud.objective.waterloo", "zh": "用掩体避开齐射，离开炮击预警区，击败内伊元帅。", "en": "Use cover against volleys, leave marked barrage zones and defeat Marshal Ney." },
     { "key": "hud.boss.boss_e3_constantine_xi", "zh": "君士坦丁十一世", "en": "Constantine XI" },
@@ -2664,7 +2664,7 @@
     { "key": "stage.Era3_Boss_StRomanus.name", "zh": "圣罗曼努斯门", "en": "Gate of St. Romanus" },
     { "key": "stage.Era3_Boss_StRomanus.desc", "zh": "进入城门缺口，利用配重机关抗击君士坦丁十一世。", "en": "Enter the breach and use the counterweight against Constantine XI." },
     { "key": "stage.Era4_LaHayeSainte.name", "zh": "圣拉海农庄", "en": "La Haye Sainte" },
-    { "key": "stage.Era4_LaHayeSainte.desc", "zh": "穿过农庄，解开后门，在中庭击败近卫军官。", "en": "Cross the farm, unlock the rear door and defeat the guard officer in the courtyard." },
+    { "key": "stage.Era4_LaHayeSainte.desc", "zh": "穿过农庄中庭、解开后门，击败谷仓前的近卫军官。", "en": "Cross the farm courtyard, unlock the rear door, and defeat the guard officer at the east barn." },
     { "key": "stage.Era4_IronBridgeTrench.name", "zh": "铁桥战壕", "en": "Iron Bridge Trench" },
     { "key": "stage.Era4_IronBridgeTrench.desc", "zh": "穿过泥壕，夺下桥头阵地，操作绞盘放下铁桥。", "en": "Cross the muddy trenches, take the bridgehead and lower the iron bridge with its winch." },
     { "key": "stage.Era4_Boss_Waterloo.name", "zh": "滑铁卢终战", "en": "Battle of Waterloo" },
@@ -2721,6 +2721,14 @@
     { "key": "stage.iron_bridge", "zh": "铁桥战壕", "en": "Iron Bridge Trench" },
     { "key": "hud.telemetry.iron_bridge", "zh": "ERA 4 1815 铁桥战壕  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 Iron Bridge Trench  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" },
     { "key": "stage.waterloo", "zh": "滑铁卢终战", "en": "Battle of Waterloo" },
-    { "key": "hud.telemetry.waterloo", "zh": "ERA 4 1815 滑铁卢终战  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 Battle of Waterloo  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" }
+    { "key": "hud.telemetry.waterloo", "zh": "ERA 4 1815 滑铁卢终战  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 Battle of Waterloo  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" },
+    { "key": "boss.boss_e3_constantine_xi.intro.subtitle", "zh": "1453 年 5 月 29 日 · 君士坦丁堡 · 圣罗马努斯门", "en": "May 29, 1453 · Constantinople · Gate of St. Romanus" },
+    { "key": "boss.boss_e3_constantine_xi.intro.title_primary", "zh": "君士坦丁十一世 · 末代紫衣皇帝", "en": "Constantine XI · Last Purple Emperor" },
+    { "key": "boss.boss_e3_constantine_xi.intro.title_secondary", "zh": "破城孤守 · 帝国余晖", "en": "Last Stand at the Breach · Twilight of Byzantium" },
+    { "key": "boss.boss_e3_constantine_xi.intro.quote", "zh": "“城破之日，皇帝与城墙共存亡。”", "en": "\"The city has fallen, yet I still live—stand with the walls.\"" },
+    { "key": "boss.boss_e4_marshal_ney.intro.subtitle", "zh": "1815 年 6 月 18 日 · 滑铁卢 · 蒙圣让高地", "en": "June 18, 1815 · Waterloo · Mont-Saint-Jean Ridge" },
+    { "key": "boss.boss_e4_marshal_ney.intro.title_primary", "zh": "米歇尔·内伊 · 帝国近卫军元帅", "en": "Marshal Michel Ney · Prince of the Moskva" },
+    { "key": "boss.boss_e4_marshal_ney.intro.title_secondary", "zh": "勇者中的勇者 · 帝国老近卫军", "en": "Bravest of the Brave · The Old Guard" },
+    { "key": "boss.boss_e4_marshal_ney.intro.quote", "zh": "“近卫军宁死不降——全线突击！”", "en": "\"The Guard dies, it does not surrender—forward!\"" }
   ]
 }

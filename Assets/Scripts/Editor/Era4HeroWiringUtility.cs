@@ -130,7 +130,7 @@ namespace EpochOfWar.Editor
                     idleFrames = saberIdle,
                     runFrames = saberRun,
                     jumpFrames = saberJump,
-                    dashAttackFrames = saberDash,
+                    dashAttackFrames = bayonetThrust.Length > 0 ? bayonetThrust : saberDash,
                     jumpAttackFrames = saberJumpAtk,
                     comboFrames = bayonetCombo,
                     hurtFrames = hurt,

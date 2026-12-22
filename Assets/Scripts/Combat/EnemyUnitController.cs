@@ -1,4 +1,4 @@
-﻿#nullable disable
+#nullable disable
 
 using System;
 using EpochOfWar.Core;
@@ -314,12 +314,35 @@ namespace EpochOfWar.Combat
                 if(now<siegeAt || Mathf.Abs(dx)>22)return;
                 siegeDir=Mathf.Sign(dx);SetFacing(dx>0);
                 siegeStep=1;siegeAt=now+(gun?1.2f:1.4f);
-                EnterState(gun?EnemyAiState.Windup:EnemyAiState.Guard,now);
+                if (gun)
+                {
+                    EnterState(EnemyAiState.Windup,now);
+                }
+                else
+                {
+                    ActiveMove = EnemyMoveId.None;
+                    activeMoveRules = null;
+                    moveStartedAt = now;
+                    MoveDurationSeconds = siegeAt - now;
+                    MoveElapsedSeconds = 0f;
+                    CurrentMoveFrame = 0;
+                    nextContact = 0;
+                    EnterState(EnemyAiState.Guard, now);
+                }
                 if (siegeVisuals) siegeVisuals.BeginCharge(siegeDir, siegeAt - now, gun || ElitePhase == 2);
-                else if(gun || ElitePhase==2)siegeCue.Show(transform,siegeFrames,transform.position.x+(gun?13*siegeDir:0),transform.position.y+.3f,gun?26:24,gun?1.2f:1.4f,siegeDir<0);
+                if (gun)
+                {
+                    if (siegeFrames is { Length: > 0 })
+                        siegeCue.Show(transform, siegeFrames, transform.position.x + 13f * siegeDir,
+                            transform.position.y + .3f, 26f, 1.2f, siegeDir < 0);
+                }
+                else if (!siegeVisuals && ElitePhase == 2 && siegeFrames is { Length: > 0 })
+                    siegeCue.Show(transform, siegeFrames, transform.position.x, transform.position.y + .3f,
+                        24f, 1.4f, siegeDir < 0);
                 return;
             }
             if(siegeStep==3){
+                AdvanceSiegePose(now);
                 if(now>=siegeAt || (siegeDir<0 && transform.position.x<=244) || (siegeDir>0 && transform.position.x>=273)){
                     InterruptSiege(1.8f);return;
                 }
@@ -330,6 +353,9 @@ namespace EpochOfWar.Combat
                 return;
             }
             if(now<siegeAt){
+                if(!gun && siegeStep==1){
+                    MoveElapsedSeconds = Mathf.Min(Mathf.Max(0f, now - (float)moveStartedAt), MoveDurationSeconds);
+                }
                 if(!gun && siegeStep==1 && ElitePhase==1 && Mathf.Abs(dx)>3)SetHorizontalSpeed(siegeDir*1.8f);
                 return;
             }
@@ -341,7 +367,9 @@ namespace EpochOfWar.Combat
                     DamageRules.ApplyHostileDamage(target,Vector2.right*siegeDir,4,gameObject,damage:database.Trial.heavyEnemy,attackId:DamageRules.NewAttackId());
                 if(siegeStep==1 && ElitePhase==2){siegeStep=2;siegeAt=now+.95f;
                     if (siegeVisuals) siegeVisuals.BeginCharge(siegeDir, siegeAt - now, true);
-                    else siegeCue.Show(transform,siegeFrames,transform.position.x+13*siegeDir,transform.position.y+.3f,26,.95f,siegeDir<0);
+                    if (siegeFrames is { Length: > 0 })
+                        siegeCue.Show(transform, siegeFrames, transform.position.x + 13f * siegeDir,
+                            transform.position.y + .3f, 26f, .95f, siegeDir < 0);
                     return;
                 }
                 InterruptSiege(2);return;
@@ -352,8 +380,24 @@ namespace EpochOfWar.Combat
                 siegeStep=2;siegeAt=now+1.1f;return;
             }
             siegeStep=3;siegeAt=now+1.3f;ActiveMove=EnemyMoveId.ShieldBash;
+            activeMoveRules = GetMoveRules(EnemyMoveId.ShieldBash);
+            moveStartedAt = now;
+            MoveDurationSeconds = 1.3f;
+            MoveElapsedSeconds = 0f;
+            CurrentMoveFrame = 0;
+            nextContact = 0;
             EnterState(EnemyAiState.Attack,now);
             SetHorizontalSpeed(12*siegeDir);
+        }
+
+        private void AdvanceSiegePose(float now)
+        {
+            MoveElapsedSeconds = Mathf.Clamp(now - (float)moveStartedAt, 0f, MoveDurationSeconds);
+            float span = activeMoveRules != null && activeMoveRules.durationSeconds > 0f
+                ? activeMoveRules.durationSeconds : Mathf.Max(.01f, MoveDurationSeconds);
+            int frames = activeMoveRules?.frameSeconds?.Length ?? 12;
+            if (frames > 0)
+                CurrentMoveFrame = Mathf.Clamp(Mathf.FloorToInt(MoveElapsedSeconds / span * frames), 0, frames - 1);
         }
 
         private void TickAi(double now)

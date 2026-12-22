@@ -180,6 +180,8 @@ namespace EpochOfWar.Combat
         Text goal;
         SiegeProgress siege;
         CampaignField field;
+        private bool managedByFerry;
+        private RectTransform toastNotificationRect;
         public float BossHealthRatio => cannaeBoss && cannaeBoss.IsAlive ? (float)cannaeBoss.CurrentHp / cannaeBoss.MaxHp :
             agincourtBoss && agincourtBoss.IsAlive ? (float)agincourtBoss.CurrentHp / agincourtBoss.MaxHp :
             customBoss != null && customBoss.IsAlive ? (float)customBoss.CurrentHp / Mathf.Max(1, customBoss.MaxHp) :
@@ -298,6 +300,9 @@ namespace EpochOfWar.Combat
         {
             field=FindObjectOfType<CampaignField>();
             siege=FindObjectOfType<SiegeProgress>();
+            managedByFerry = FindObjectOfType<FerryDirector>() != null;
+            if (managedByFerry && toastNotificationRect)
+                toastNotificationRect.anchoredPosition = new Vector2(60f, -196f);
             var campaign = RunStateService.Active;
             if (campaign != null && campaign.LateTrial && campaign.State.eraOrder==3)
             {
@@ -343,16 +348,40 @@ namespace EpochOfWar.Combat
                 uiRoot.SetActive(true);
 
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !sanctuary)
+            if (!managedByFerry && keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !sanctuary)
             {
+                bool introPlaying = false;
+                foreach (var intro in FindObjectsByType<BossIntroDirector>(UnityEngine.FindObjectsSortMode.None))
+                {
+                    if (intro && intro.gameObject.scene == gameObject.scene && intro.IsPlaying)
+                    {
+                        introPlaying = true;
+                        break;
+                    }
+                }
                 if (optionsSheet) CloseOptions();
                 else if (CampaignShell.Paused) Pause(false);
                 else if (victoryPanel.activeSelf) ReturnToWorldMapFromVictory();
-                else if (!victoryRecorded && hero && hero.IsAlive && pauseSheet) Pause(true);
+                else if (!introPlaying && !victoryRecorded && hero && hero.IsAlive && pauseSheet) Pause(true);
                 return;
             }
-            if(CampaignShell.Paused){Time.timeScale=0;return;}
-            if(goal)goal.text=field?(field.ProtectedNow?(LocalizationService.IsEnglish?"[Guard] ":"【掩护】 "):"")+field.Objective():siege && siege.Active?siege.Objective():"";
+            if (CampaignShell.Paused)
+            {
+                Time.timeScale = 0;
+                if (hero) UpdateHero();
+                return;
+            }
+            if (goal)
+            {
+                if (field)
+                    goal.text = (field.ProtectedNow ? (LocalizationService.IsEnglish ? "[Guard] " : "【掩护】 ") : "") + field.Objective();
+                else if (customBoss is WaterlooBossController waterlooBoss && waterlooBoss.IsAlive)
+                    goal.text = (waterlooBoss.IsHeroCovered ? (LocalizationService.IsEnglish ? "[Guard] " : "【掩护】 ") : "") + waterlooBoss.Objective();
+                else if (siege && siege.Active)
+                    goal.text = siege.Objective();
+                else
+                    goal.text = "";
+            }
             float now = Time.unscaledTime;
             if (now >= nextScan)
             {
@@ -380,7 +409,7 @@ namespace EpochOfWar.Combat
                 LocalizationService.ToggleLanguage();
             if (keybindStrip && keyboard != null && keyboard.hKey.wasPressedThisFrame)
                 keybindStrip.SetActive(!keybindStrip.activeSelf);
-            if (!sanctuary && keyboard != null)
+            if (!managedByFerry && !sanctuary && keyboard != null)
             {
                 if (keyboard.digit1Key.wasPressedThisFrame)
                     hero.TryUseActiveItemSlot(0);
@@ -580,8 +609,8 @@ namespace EpochOfWar.Combat
             {
                 meleeFallback.text = LocalizationService.Get(weaponId switch
                 {
-                    "wep_e1_gladius" or "wep_e2_longsword" => "hud.fallback.melee.sword",
-                    "wep_e1_bronze_axe" or "wep_e2_warhammer" => "hud.fallback.melee.axe",
+                    "wep_e1_gladius" or "wep_e2_longsword" or "wep_e3_kilij" or "wep_e4_cavalry_saber" => "hud.fallback.melee.sword",
+                    "wep_e1_bronze_axe" or "wep_e2_warhammer" or "wep_e3_zweihander" => "hud.fallback.melee.axe",
                     _ => "hud.fallback.melee.spear"
                 });
             }
@@ -591,8 +620,8 @@ namespace EpochOfWar.Combat
                 string rId = hero.EquippedRangedWeaponId;
                 Sprite rIcon = rId switch
                 {
-                    "wep_e3_handcannon" or "wep_e4_flintlock_pistol" or "wep_e4_blunderbuss" => ResolveLateWeaponSprite(rId),
-                    "wep_e3_arquebus" => iconArquebus,
+                    "wep_e3_handcannon" or "wep_e4_flintlock_pistol" or "wep_e4_blunderbuss" => ResolveLateWeaponSprite(rId) ?? (iconArquebus ? iconArquebus : iconBow),
+                    "wep_e3_arquebus" => iconArquebus ? iconArquebus : iconBow,
                     "wep_e2_arbalest" when iconArbalest => iconArbalest,
                     _ => iconBow
                 };
@@ -888,7 +917,9 @@ namespace EpochOfWar.Combat
                 victoryRecorded = true;
                 hero.SetVictorySafeState();
                 RunStateService run = RunStateService.HasActiveRun ? RunStateService.Active : RunStateService.EnsureActive();
-                int earned = run.RecordBattleVictory(Mathf.Max(reward, stageSpoilsGold), isBoss);
+                int earned = Mathf.Max(reward, stageSpoilsGold);
+                try { earned = run.RecordBattleVictory(earned, isBoss); }
+                catch (System.IO.IOException) { ShowToast(LocalizationService.Get("hud.toast.save_retry")); }
                 victoryEarnedGold = earned;
                 victoryWasBoss = isBoss;
                 victoryPendingShow = true;
@@ -1021,6 +1052,8 @@ namespace EpochOfWar.Combat
             RefreshStaticLabels();
             UpdateHero();
             UpdateBoss();
+            if (victoryPanel && victoryPanel.activeSelf)
+                ShowVictoryOverlay(victoryEarnedGold, victoryWasBoss);
             if(optionsSheet)OpenOptions();
             else ShowToast(LocalizationService.Get("hud.toast.lang_switched"));
         }
@@ -1168,7 +1201,8 @@ namespace EpochOfWar.Combat
             BuildLanguageToggle(root);
 
             RectTransform notification = Mount(root, "Toast", new Vector2(0.5f, 1f),
-                new Vector2(96f, -86f), new Vector2(840f, 54f), toastRibbon);
+                new Vector2(managedByFerry ? 60f : 96f, managedByFerry ? -196f : -86f), new Vector2(840f, 54f), toastRibbon);
+            toastNotificationRect = notification;
             toast = Label(notification, "Message", "", Vector2.zero, new Vector2(720f, 44f), 20);
             toast.resizeTextForBestFit = true;
             toast.resizeTextMinSize = 13;
@@ -1222,6 +1256,7 @@ namespace EpochOfWar.Combat
             goal=Label(root,"Field objective","",new Vector2(0,325),new Vector2(1120,44),22);
             goal.color=Gold;goal.raycastTarget=false;
             var sheet=Mount(root,"Pause menu",Vector2.one*.5f,Vector2.zero,new Vector2(820,580),sanctuaryTablet);
+            if (!sanctuaryTablet) Graphic(sheet, Obsidian);
             pauseSheet=sheet.gameObject;
             pauseLabels.Clear();
             var title = Label(sheet, "Paused", "", new Vector2(0, 221), new Vector2(600, 56), 34);
@@ -1261,6 +1296,7 @@ namespace EpochOfWar.Combat
             CloseOptions();pauseSheet.SetActive(false);
             var root=(RectTransform)uiRoot.transform;
             var pane=Mount(root,"Options",Vector2.one*.5f,Vector2.zero,new Vector2(1360,840),sanctuaryTablet);
+            if (!sanctuaryTablet) Graphic(pane, Obsidian);
             optionsSheet=pane.gameObject;
             Label(pane,"Title",LocalizationService.Get("pause.controls"),new Vector2(0,318),new Vector2(800,60),34).color=Gold;
             GameOptions.Draw((x,y,t,key)=>{
@@ -1368,8 +1404,9 @@ namespace EpochOfWar.Combat
             RectTransform bow = Mount(vitals, "Bow Slot", Vector2.one * 0.5f, new Vector2(204f, -225f),
                 new Vector2(64f, 64f), roundSlotFrame);
             rangedIcon = Mount(bow, "Bow Icon", Vector2.one * 0.5f, Vector2.zero, new Vector2(46f, 46f), iconBow).GetComponent<Image>();
-            if (!iconBow && !iconArbalest)
-                rangedFallback = Label(bow, "Bow", "", Vector2.zero, new Vector2(44f, 44f), 22);
+            if (rangedIcon) rangedIcon.preserveAspect = true;
+            rangedFallback = Label(bow, "Bow", "", Vector2.zero, new Vector2(44f, 44f), 22);
+            rangedFallback.enabled = !iconBow;
             RectTransform ammoBadge = Rect(bow, "Arrow Badge", Vector2.one * 0.5f, new Vector2(20f, -20f), new Vector2(36f, 24f));
             Graphic(ammoBadge, Bronze);
             Graphic(Rect(ammoBadge, "Inset", Vector2.one * 0.5f, Vector2.zero, new Vector2(32f, 20f)), Obsidian);
