@@ -746,16 +746,8 @@ namespace EpochOfWar.WorldMap
                 sealImg.sprite = seal;
                 sealImg.preserveAspect = true;
 
-                Text title = CreateLabel(card, "Title", LocalizationService.Get(titleKey),
-                    new Vector2(0f, 44f), new Vector2(236f, 42f), 25, ParchmentInk);
-                GameTypography.StyleParchmentInk(title, 25, ParchmentInk, bold: true);
-
-                Text desc = CreateLabel(card, "Desc", LocalizationService.Get(descKey),
-                    new Vector2(0f, -46f), new Vector2(248f, 134f), 19, ParchmentSubInk);
-                desc.horizontalOverflow = HorizontalWrapMode.Wrap;
-                desc.verticalOverflow = VerticalWrapMode.Truncate;
-                desc.lineSpacing = 1.15f;
-                GameTypography.StyleParchmentInk(desc, 19, ParchmentSubInk, bold: true);
+                CreateChoiceText(card, "Title", titleKey, 44f, 42f, true);
+                CreateChoiceText(card, "Desc", descKey, -46f, 134f, false);
 
                 RectTransform cta = CreateButton(card, "ChooseBtn", LocalizationService.Get("worldmap.btn.confirm"),
                     new Vector2(0f, -148f), new Vector2(204f, 46f), CrimsonBtn, () =>
@@ -811,14 +803,13 @@ namespace EpochOfWar.WorldMap
                 iconImg.preserveAspect = true;
 
                 bool owned = runService.OwnsWeapon(weapon.id);
-                int lvl = owned ? runService.GetWeaponUpgradeLevel(weapon.id) : runService.GetInheritedFamilyUpgradeLevel(weapon.id);
+                int lvl = runService.GetWeaponUpgradeLevel(weapon.id);
                 bool equipped = string.Equals(weapon.id, runService.State.equippedMeleeWeaponId, StringComparison.Ordinal) ||
                     string.Equals(weapon.id, runService.State.equippedRangedWeaponId, StringComparison.Ordinal);
 
                 string wName = LocalizationService.Get($"weapon.{weapon.id}.name", weapon.nameZh);
                 string titleStr = owned
-                    ? $"{wName}  +{lvl}"
-                    : (lvl > 0 ? $"{wName}  [{LocalizationService.Format("worldmap.blacksmith.inherited", lvl)}]" : wName);
+                    ? $"{wName}  +{lvl}  ·  {LocalizationService.Get("worldmap.merchant.owned")}" : wName;
                 Text nameTxt = CreateLabel(row, "Name", titleStr, new Vector2(-178f, 22f), new Vector2(476f, 32f), 23, GoldText);
                 nameTxt.alignment = TextAnchor.MiddleLeft;
                 GameTypography.StyleEpicTitle(nameTxt, 23, GoldText, bold: true);
@@ -830,9 +821,7 @@ namespace EpochOfWar.WorldMap
                 string statStr;
                 if (!owned)
                 {
-                    statStr = (lvl > 0
-                        ? LocalizationService.Format("worldmap.blacksmith.inherited_dmg", lvl, curDmg)
-                        : LocalizationService.Format("worldmap.blacksmith.base_dmg", curDmg)) + "  ·  " + wDesc;
+                    statStr = LocalizationService.Format("worldmap.blacksmith.base_dmg", curDmg) + "  ·  " + wDesc;
                 }
                 else
                 {
@@ -874,7 +863,7 @@ namespace EpochOfWar.WorldMap
                     if (nextCost >= 0)
                     {
                         bool canAfford = runService.State.gold >= nextCost;
-                        string upgLabel = LocalizationService.Format("worldmap.blacksmith.btn.upgrade", nextCost);
+                        string upgLabel = LocalizationService.Format("worldmap.blacksmith.btn.upgrade", nextCost, lvl, lvl + 1);
                         CreateButton(row, "UpgradeBtn", upgLabel, new Vector2(250f, 0f), new Vector2(230f, 52f),
                             canAfford ? CrimsonBtn : ObsidianDim, () =>
                             {
@@ -1136,7 +1125,8 @@ namespace EpochOfWar.WorldMap
             wSec.alignment = TextAnchor.MiddleLeft;
             GameTypography.StyleEpicTitle(wSec, 22, GoldText, bold: true);
 
-            string[] owned = runService.State.ownedWeaponIds ?? Array.Empty<string>();
+            string[] owned = GetEraWeapons(runService.State.eraOrder)
+                .FindAll(w => runService.OwnsWeapon(w.id)).ConvertAll(w => w.id).ToArray();
             AddWeaponPager(frame, owned.Length, page, new Vector2(420f, 242f), ShowLoadoutPage);
             for (int i = 0; page * 4 + i < owned.Length && i < 4; i++)
             {
@@ -1256,6 +1246,18 @@ namespace EpochOfWar.WorldMap
                 new Vector2(0f, -314f), new Vector2(260f, 48f), BronzeBtn, () => CloseActiveModal(checkSmokeTrigger: false));
         }
 
+        private static void CreateChoiceText(RectTransform card, string name, string key,
+            float y, float height, bool title)
+        {
+            int size = title ? 24 : 19;
+            Color ink = title ? ParchmentInk : ParchmentSubInk;
+            Text text = CreateLabel(card, name, LocalizationService.Get(key), new Vector2(0f, y),
+                new Vector2(card.sizeDelta.x - 48f, height), size, ink);
+            GameTypography.StyleParchmentInk(text, size, ink, bold: true);
+            text.resizeTextMinSize = title ? 16 : 14;
+            if (!title) text.lineSpacing = 1.15f;
+        }
+
         public void OpenPostBossChoiceModal()
         {
             CloseActiveModal(checkSmokeTrigger: false);
@@ -1277,16 +1279,10 @@ namespace EpochOfWar.WorldMap
             Image sSeal = AddGraphic(CreateRect(smithCard, "Seal", Vector2.one * 0.5f, new Vector2(0f, 94f), new Vector2(80f, 80f)), Color.white);
             sSeal.sprite = GetIndexedSprite(prefWaxSeals, 0);
             sSeal.preserveAspect = true;
-            Text sHead = CreateLabel(smithCard, "CardTitle", LocalizationService.Get("worldmap.blacksmith.title"),
-                new Vector2(0f, 26f), new Vector2(340f, 36f), 25, ParchmentInk);
-            GameTypography.StyleParchmentInk(sHead, 25, ParchmentInk, bold: true);
-            Text sTxt = CreateLabel(smithCard, "Desc", LocalizationService.Get("boss.victory.choose_blacksmith"),
-                new Vector2(0f, -26f), new Vector2(332f, 64f), 19, ParchmentSubInk);
-            sTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            sTxt.lineSpacing = 1.15f;
-            GameTypography.StyleParchmentInk(sTxt, 19, ParchmentSubInk, bold: true);
+            CreateChoiceText(smithCard, "CardTitle", "worldmap.blacksmith.title", 29f, 42f, true);
+            CreateChoiceText(smithCard, "Desc", "boss.victory.choose_blacksmith", -34f, 80f, false);
             CreateButton(smithCard, "GoSmithBtn", LocalizationService.Get("worldmap.blacksmith.title"),
-                new Vector2(0f, -104f), new Vector2(276f, 48f), CrimsonBtn, () =>
+                new Vector2(0f, -104f), new Vector2(352f, 48f), CrimsonBtn, () =>
                 {
                     PlayClip(forgeClangClip, 0.7f);
                     OpenBlacksmithModal(isPostBossVisit: true);
@@ -1297,16 +1293,10 @@ namespace EpochOfWar.WorldMap
             Image mSeal = AddGraphic(CreateRect(merchCard, "Seal", Vector2.one * 0.5f, new Vector2(0f, 94f), new Vector2(80f, 80f)), Color.white);
             mSeal.sprite = GetIndexedSprite(prefWaxSeals, 1);
             mSeal.preserveAspect = true;
-            Text mHead = CreateLabel(merchCard, "CardTitle", LocalizationService.Get("worldmap.merchant.title"),
-                new Vector2(0f, 26f), new Vector2(340f, 36f), 25, ParchmentInk);
-            GameTypography.StyleParchmentInk(mHead, 25, ParchmentInk, bold: true);
-            Text mTxt = CreateLabel(merchCard, "Desc", LocalizationService.Get("boss.victory.choose_merchant"),
-                new Vector2(0f, -26f), new Vector2(332f, 64f), 19, ParchmentSubInk);
-            mTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            mTxt.lineSpacing = 1.15f;
-            GameTypography.StyleParchmentInk(mTxt, 19, ParchmentSubInk, bold: true);
+            CreateChoiceText(merchCard, "CardTitle", "worldmap.merchant.title", 29f, 42f, true);
+            CreateChoiceText(merchCard, "Desc", "boss.victory.choose_merchant", -34f, 80f, false);
             CreateButton(merchCard, "GoMerchBtn", LocalizationService.Get("worldmap.merchant.title"),
-                new Vector2(0f, -104f), new Vector2(276f, 48f), CrimsonBtn, () =>
+                new Vector2(0f, -104f), new Vector2(352f, 48f), CrimsonBtn, () =>
                 {
                     PlayClip(coinChimeClip, 0.7f);
                     OpenMerchantModal(isPostBossVisit: true);
@@ -2109,8 +2099,12 @@ namespace EpochOfWar.WorldMap
             if (onClick != null)
                 btn.onClick.AddListener(() => onClick());
 
-            Text txt = CreateLabel(rect, "Label", label, Vector2.zero, size - new Vector2(Mathf.Min(44f, size.x * 0.18f), 8f), 20, CreamText);
-            txt.resizeTextForBestFit = true; txt.resizeTextMinSize = 13; txt.resizeTextMaxSize = 20;
+            bool singleLine = name is "ChooseBtn" or "GoSmithBtn" or "GoMerchBtn" or "UpgradeBtn";
+            // Keep wrap enabled but leave room for only one line so best-fit shrinks first.
+            Vector2 labelSize = singleLine ? new Vector2(size.x - 28f, 26f)
+                : size - new Vector2(Mathf.Min(44f, size.x * 0.18f), 8f);
+            Text txt = CreateLabel(rect, "Label", label, Vector2.zero, labelSize, 20, CreamText);
+            txt.resizeTextMinSize = 13;
             GameTypography.StyleEpicTitle(txt, 20, CreamText, bold: true);
             return rect;
         }
@@ -2167,8 +2161,12 @@ namespace EpochOfWar.WorldMap
                 return list;
             foreach (WeaponData w in runService.Data.Weapons.weapons)
             {
-                if (w != null && w.eraOrder == eraOrder)
-                    list.Add(w);
+                if (w == null || w.eraOrder > eraOrder) continue;
+                if (w.eraOrder == eraOrder) list.Add(w);
+                else if (runService.OwnsWeapon(w.id) && !Array.Exists(runService.Data.Weapons.weapons,
+                    other => other != null && other.eraOrder > w.eraOrder && other.eraOrder <= eraOrder &&
+                        RunStateService.GetUpgradeFamilyKey(other) == RunStateService.GetUpgradeFamilyKey(w)))
+                    list.Add(w); // Carry forward unique guns and the last Heavy form.
             }
             return list;
         }

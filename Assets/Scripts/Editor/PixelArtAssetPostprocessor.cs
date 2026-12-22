@@ -836,6 +836,17 @@ namespace EpochOfWar.Editor
                 "VFX_E4_MuzzleFlash_8f_Sheet.png" => (48, 48, .15f, .5f),
                 "PROP_Ferry_TrainingDummy_Hit_8f_Sheet.png" => (48, 56, .5f, 0f),
                 "PROP_Ferry_BeaconTower_Lit_12f_Sheet.png" => (64, 96, .5f, 0f),
+                "PROP_Ferry_HangingTarget_Hit_8f_Sheet.png" => (40, 48, .5f, 0f),
+                "PROP_Ferry_HangingCauldron_Drop_12f_Sheet.png" => (64, 64, .5f, 0f),
+                "VFX_Ferry_RopeSnap_8f_Sheet.png" => (48, 48, .5f, .5f),
+                "VFX_E4_CongreveRocket_8f_Sheet.png" => (64, 32, .5f, .5f),
+                "VFX_E4_SniperGlint_8f_Sheet.png" => (64, 32, .5f, .5f),
+                "PROP_Farm_HaystackFire_8f_Sheet.png" => (64, 64, .5f, 0f),
+                "PROP_Farm_WindmillBlades_8f_Sheet.png" => (96, 96, .5f, .5f),
+                "VFX_StRomanus_CommandBeam_8f_Sheet.png" => (64, 96, .5f, 0f),
+                "VFX_StRomanus_GuardAura_8f_Sheet.png" => (96, 96, .5f, .1f),
+                "VFX_StRomanus_GuardSpark_8f_Sheet.png" => (64, 64, .5f, .5f),
+                "VFX_StRomanus_StaggerStars_8f_Sheet.png" => (64, 32, .5f, .5f),
                 _ when fileName.StartsWith("PROP_Ferry_Courier_") && fileName.EndsWith("_12f_Sheet.png") => (64, 64, .5f, 6f/64f),
                 _ => default
             };

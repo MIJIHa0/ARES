@@ -102,10 +102,15 @@ namespace EpochOfWar.Editor
     {
         foreach(char n in types)
         {
-            int k=n-'0';
-            string id = "ENM_E4_" + prefixes[k] + "_";
+            int k = n switch
+            {
+                'S' => CampaignFighter.Sapper, 'V' => CampaignFighter.Voltigeur,
+                'R' => CampaignFighter.Rocketeer, _ => n - '0'
+            };
+            string unit = n switch { 'S' => "Sapper", 'V' => "Voltigeur", 'R' => "Rocketeer", _ => prefixes[k] };
+            string id = "ENM_E4_" + unit + "_";
             Sprite[] Clip(string action, int frames = 12) => Frames($"{id}{action}_{frames}f_Sheet");
-            var go=Node("Wave "+wave+" "+prefixes[k],enemies,start,y);
+            var go=Node("Wave "+wave+" "+unit,enemies,start,y);
             go.layer=9;
             var r=go.AddComponent<SpriteRenderer>();r.sortingLayerName="Play";r.sortingOrder=4;
             r.flipX=true;
@@ -113,7 +118,7 @@ namespace EpochOfWar.Editor
             a.kind=k; a.wave=wave;
             a.idle=Clip("Idle"); a.walk=Clip("Walk");
             r.sharedMaterial = lit;
-            a.hit=Clip(attacks[k], k >= 4 ? 16 : 12);
+            a.hit=Clip(k < 0 ? "Attack" : attacks[k], k >= 4 ? 16 : 12);
             if (k == 2 || k == 5) a.command = a.hit;
             if (k < 4) a.hurt = Clip("Hurt");
             a.death=Clip("Death", k >= 4 ? 16 : 12);
@@ -131,7 +136,7 @@ namespace EpochOfWar.Editor
             start+=4;
         }
     }
-    static Sprite[] SharedFrames(string path, int count)
+    internal static Sprite[] SharedFrames(string path, int count)
     {
         var frames = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/" + path + ".png")
             .OfType<Sprite>().OrderBy(s => s.name).ToArray();
@@ -146,6 +151,9 @@ namespace EpochOfWar.Editor
         {
             unlit = unlit,
             tracer = Frames(File.Exists(RootArt + "VFX/" + sheet + ".png") ? sheet : "VFX_E4_MusketTracer"),
+            glint = Frames("VFX_E4_SniperGlint_8f_Sheet"),
+            rocket = Frames("VFX_E4_CongreveRocket_8f_Sheet"),
+            fireBurst = SharedFrames("Era2/StageOrleans/VFX_OrleansV2_PowderBlast_12f_Sheet", 12),
             muzzle = Frames("VFX_E4_MuzzleFlash_8f_Sheet"),
             single = Frames("VFX_E4_FlagTelegraph_Single_12f_Sheet"),
             dual = Frames("VFX_E4_FlagTelegraph_Double_12f_Sheet"),
@@ -165,6 +173,8 @@ namespace EpochOfWar.Editor
         var ney = go.AddComponent<WaterlooBossController>();
         ney.hero = hero.GetComponent<HeroVitalsAndFervor>();
         ney.effects = Effects();
+        ney.storm = ambientLight;
+        ney.batteries = batteryLights;
         ney.sightline = Frames("VFX_E4_GroundSightline_8f_Sheet");
         Sprite[] Clip(string suffix) => Frames("BOSS_E4_MarshalNey_" + suffix + "_Sheet");
         ney.idle = Clip("Idle_12f");
@@ -220,7 +230,7 @@ namespace EpochOfWar.Editor
     {
         var view = Node(frames[0].name,parent,x,y).AddComponent<SpriteRenderer>();
         view.sprite = frames[0];
-        view.sortingLayerName = "Play";
+        view.sortingLayerName = "PlayBack";
         view.sortingOrder = order;
         view.sharedMaterial = unlit;
         view.color = new Color(1,1,1,alpha);
@@ -229,6 +239,96 @@ namespace EpochOfWar.Editor
         loop.frames = frames;
         loop.framesPerSecond = fps;
         loop.initialPhaseOffset = Mathf.Repeat(x * .625f + y, frames.Length);
+    }
+
+    static Light2D ambientLight;
+    static Light2D[] batteryLights;
+
+    internal static void Clouds(Transform sky, bool dusk)
+    {
+        var sprite = SharedFrames(dusk ? "Era2/StageBurningKeep/BG_Clouds_AcreV5_DuskSmoke" :
+            "Era2/StageAgincourt/BG_Clouds_AgincourtV5_StormBanks", 1)[0];
+        var drift = Node("Drifting battle clouds",sky,0,0).AddComponent<DriftingCloudLayer>();
+        drift.tileWidthUnits = sprite.rect.width / sprite.pixelsPerUnit;
+        drift.driftSpeedUnitsPerSec = dusk ? .55f : .85f;
+        for (int i = -1; i <= 2; i++)
+        {
+            var r = Era3OverhaulBuilderUtility.Place(drift.transform, sprite, 20 + i * drift.tileWidthUnits,
+                7, 2, "Sky", true);
+            r.color = new Color(1,1,1,.68f);
+        }
+    }
+
+    internal static void LightLayers(Light2D light)
+    {
+        var so = new SerializedObject(light);
+        var targets = so.FindProperty("m_ApplyToSortingLayers");
+        string[] names = {"BG3","BG2","PlayBack","Play","PlayFront"};
+        targets.arraySize = names.Length;
+        for (int i = 0; i < names.Length; i++)
+            targets.GetArrayElementAtIndex(i).intValue = SortingLayer.NameToID(names[i]);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void Setpieces(Transform env, bool farm, bool bridge)
+    {
+        SpriteRenderer Back(string key, float x, float y = 0)
+        {
+            var r = Art("PROP_" + key, x, y, 0, env);
+            r.sortingLayerName = "PlayBack";
+            return r;
+        }
+        void Frame(string key, float x)
+        {
+            var r = Art("PROP_" + key, x, 0, 12, env);
+            r.sortingLayerName = "PlayFront";
+            if (farm || bridge) r.color = new Color(1,1,1,.35f);
+        }
+        var sway = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedBanner.mat");
+        if (farm)
+        {
+            Back("Farm_OrchardGate", 19);
+            Back("Farm_CourtyardFlag_Up", 22).sharedMaterial = sway;
+            Back("Farm_WindmillTower", 42);
+            Loop(env, Frames("PROP_Farm_WindmillBlades_8f_Sheet"), 42, 5.75f, 8, 1, 1);
+            var hay = Frames("PROP_Farm_HaystackFire_8f_Sheet");
+            foreach (int x in new[] { 38, 79, 185, 236 }) Loop(env, hay, x, 0, 12, 1, 2);
+            foreach (int x in new[] { 110, 138, 161 }) Back("IronBridge_SteamLamp", x);
+            void Cargo(string path, int x)
+            {
+                var sprite = SharedFrames(path, 1)[0];
+                Era3OverhaulBuilderUtility.Place(env, sprite, x, -sprite.bounds.min.y, 1, "PlayBack");
+            }
+            Cargo("Era3/StageGoldenHorn/LM_Horn_CargoCrates", 102);
+            Cargo("Era3/StageTheodosian/LM_Const_PowderKegBrazier", 132);
+            Cargo("Era3/StageGoldenHorn/LM_Horn_CargoCrates", 152);
+            var flame = SharedFrames("Era1/PropsAnim/VFX_BrazierFire_16f_Sheet", 16);
+            foreach (int x in new[] { 211, 236 })
+            {
+                Back("Farm_BurningBarn", x);
+                Loop(env, flame, x - 1, 3.8f - flame[0].bounds.min.y, 14, 1, 2);
+                Loop(env, flame, x + 2, 2 - flame[0].bounds.min.y, 12, 1, 2);
+            }
+            foreach (int x in new[] { 192, 221, 250 }) Back("Waterloo_ChevalDeFrise", x);
+            foreach (int x in new[] { 181, 231, 260 }) Frame("Farm_ForePillar", x);
+        }
+        else if (bridge)
+        {
+            foreach (int x in new[] { 30, 98, 118, 195, 227 }) Back("IronBridge_SteamLamp", x);
+            foreach (int x in new[] { 21, 58, 108, 143, 172, 199, 248 }) Back("IronBridge_GantryArch", x);
+            foreach (int x in new[] { 124, 158, 202 }) Frame("IronBridge_ForeGirder", x);
+            foreach (int x in new[] { 215, 239, 259 }) Back("Waterloo_ChevalDeFrise", x);
+        }
+        else
+        {
+            foreach (int x in new[] { 5, 35 })
+            {
+                Back("Waterloo_FieldCannon", x).flipX = x < 20;
+                Back("Waterloo_ChevalDeFrise", x < 20 ? 2 : 38);
+                Back("Waterloo_FlagPole_Single", x, 2).sharedMaterial = sway;
+                Frame("Farm_ForePillar", x < 20 ? -.5f : 40.5f);
+            }
+        }
     }
 
     static void EnvironmentFor(Camera camera, string stage, int length, bool bridge, bool farm)
@@ -244,22 +344,40 @@ namespace EpochOfWar.Editor
         for (int i = 0; i < layers.Length; i++)
         {
             var band = Node(layers[i],env,0,0).transform;
-            float factor = i == 0 ? 0f : i == 1 ? .18f : .45f;
+            float factor = i == 0 ? 0f : i == 1 ? .18f : farm ? .9f : bridge ? .86f : .45f;
             director.parallaxLayers[i] = new BattlefieldStageDirector.ParallaxLayerBinding {
-                label = layers[i], layerRoot = band, parallaxFactorX = factor, parallaxFactorY = 0
+                label = layers[i], layerRoot = band, parallaxFactorX = factor, parallaxFactorY = i == 2 ? 1 : 0
             };
             // Tile across the entire stage width + generous margins so neither EditMode nor PlayMode ever hits void
-            for (int x = -40; x <= length + 80; x += 40)
+            // At camera x the BG2 sample is 20 + (x - 20) * factor.
+            // Align 40-unit panel seams with the two crossings in each route.
+            for (int x = i == 2 ? (bridge ? -40 : -20) : -40; x <= length + 80; x += 40)
             {
                 float yPos = i == 0
                     ? (farm ? -2.6f : -3.4f)
                     : i == 1
                         ? (bridge ? -3.4f : -0.8f)
-                        : (bridge ? -4.2f : -1.2f);
-                var panel = Art(layers[i], x, yPos, -100+i, band);
+                        : -.15f;
+                string key = layers[i];
+                if (i == 2)
+                {
+                    if (farm && x >= 80) key = x < 160 ? "BG2_Farm_Zone2_Courtyard" : "BG2_Farm_Zone3_Breach";
+                    if (bridge && x >= 100 && x < 180) key = "BG2_IronBridge_Zone2_Foundry";
+                    if (!farm && (!bridge || x >= 180))
+                    {
+                        var depth = Art(bridge ? "BG2_IronBridge_Zone2_Foundry" : "BG2_Waterloo_RidgeBattery",
+                            x, yPos, -99, band);
+                        depth.sortingLayerName = "BG2";
+                        depth.color = bridge ? new Color(.49f,.55f,.66f) : new Color(.85f,.86f,.93f);
+                    }
+                }
+                var panel = Art(key, x, yPos, -100+i, band);
                 panel.sortingLayerName = i == 0 ? "Sky" : i == 1 ? "BG3" : "BG2";
             }
         }
+
+        Clouds(director.parallaxLayers[0].layerRoot, false);
+        Setpieces(env, farm, bridge);
 
         // Camera-attached clean pixel rain ParticleSystem (follows camera across full 280m, zero tile-grid smudges)
         var oldRain = camera.transform.Find("Era4RainParticles");
@@ -305,21 +423,33 @@ namespace EpochOfWar.Editor
         ambient.lightType = Light2D.LightType.Global;
         ambient.color = farm ? new Color(.83f,.87f,.93f) : bridge ? new Color(.57f,.68f,.83f) : new Color(.62f,.66f,.77f);
         ambient.intensity = farm ? .94f : .82f;
+        ambientLight = ambient;
+        if (bridge) field.storm = ambient;
+        batteryLights = new Light2D[2];
         int[] points = farm ? new[]{14,38,61,79,88,110,138,161,185,211,236,255} :
             bridge ? new[]{15,30,51,72,98,118,151,175,195,227,263,277} :
             new[]{2,5,9,12,15,18,22,25,28,31,35,38};
         var glows = new System.Collections.Generic.List<Light2D>();
         for (int i = 0; i < points.Length; i++)
         {
-            bool cool = i % 3 == 0;
+            bool cool = farm ? i == 0 || i == 2 : bridge ? i == 0 || i == 3 : i % 3 == 0;
             var light = Node(cool ? "Storm light" : farm ? "Farm lamp" : bridge ? "Furnace" : "Artillery glow",
                 env,points[i],cool?7:2).AddComponent<Light2D>();
             light.lightType = Light2D.LightType.Point;
+            if ((farm && (points[i] == 110 || points[i] == 138 || points[i] == 161)) ||
+                (bridge && (points[i] == 30 || points[i] == 98 || points[i] == 118 || points[i] == 195 || points[i] == 227)))
+                light.transform.position = new Vector3(points[i], 4.25f);
             light.color = cool ? new Color(.52f,.71f,1) : new Color(1,farm?.69f:.48f,.21f);
             light.intensity = cool ? .48f : farm ? .85f : 1.25f;
             light.pointLightInnerRadius = .65f;
             light.pointLightOuterRadius = cool ? 12 : farm ? 6 : 5;
-            if (!cool) glows.Add(light);
+            if (!farm && !bridge && (points[i] == 5 || points[i] == 35))
+            {
+                bool left = points[i] == 5;
+                light.transform.position = new Vector3(left ? 7 : 33, 2);
+                batteryLights[left ? 0 : 1] = light;
+            }
+            else if (!cool) glows.Add(light);
             if (bridge && points[i] == 277)
             {
                 field.beaconGlow = light.gameObject;
@@ -329,15 +459,7 @@ namespace EpochOfWar.Editor
         }
         director.flickeringBraziers = glows.ToArray();
         foreach (var light in env.GetComponentsInChildren<Light2D>(true))
-        {
-            var so = new SerializedObject(light);
-            var targets = so.FindProperty("m_ApplyToSortingLayers");
-            string[] names = {"BG3","BG2","PlayBack","Play","PlayFront"};
-            targets.arraySize = names.Length;
-            for (int i = 0; i < names.Length; i++)
-                targets.GetArrayElementAtIndex(i).intValue = SortingLayer.NameToID(names[i]);
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
+            LightLayers(light);
 
         // Warm shadowed earth/masonry subsurface strictly BELOW the walkable floor (NEVER flipY on top-pivoted ground tiles!)
         string soil = bridge ? "TILE_IronBridge_MudTrench" : farm ? "TILE_Farm_CobbleGround" : "TILE_Waterloo_MudSlope";
@@ -471,6 +593,7 @@ namespace EpochOfWar.Editor
                 field.lever=Art("PROP_Farm_BarnExitGate_Closed",255,0);field.changed=Frames("PROP_Farm_BarnExitGate_Open")[0];
                 Group(0,25,"00");Group(1,86,"002",3);Group(11,77,"113");Group(2,128,"1100");
                 Group(3,88,"200");Group(4,99,"3");Group(5,241,"4");
+                Group(2,119,"S"); Group(3,106,"V"); Group(4,123,"R");
             }else if(bridge){
                 Floor("TILE_IronBridge_Deck",0,36);Floor("TILE_IronBridge_Deck",36,135,0,true);
                 Floor("TILE_IronBridge_MudTrench",36,135,-3);Floor("TILE_IronBridge_Deck",135,178);Floor("TILE_IronBridge_Deck",184,266);Floor("TILE_IronBridge_Deck",272,280);
@@ -504,6 +627,7 @@ namespace EpochOfWar.Editor
                 field.changed=Frames("PROP_IronBridge_Winch_Ready")[0];
                 Group(0,25,"00");Group(1,65,"0021");Group(11,70,"1113",-3);
                 Group(2,150,"0012");Group(3,193,"113");Group(4,222,"00");Group(5,254,"5");
+                Group(2,143,"S"); Group(3,211,"V"); Group(4,236,"R");
                 field.stand=Art("PROP_IronBridge_FlagStand_Up",245,0,3);
                 Switch(field.stand,6,"PROP_IronBridge_FlagStand_Down");
             }else{

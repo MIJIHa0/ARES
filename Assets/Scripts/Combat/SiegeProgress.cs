@@ -13,6 +13,15 @@ namespace EpochOfWar.Combat
         public ShootableRopeDrawbridge[] spans;
         public SpriteRenderer ship, flag, sight;
         public Sprite[] sailing, raising, warning;
+        public BoxCollider2D barricade;
+        public SiegeLock mooringLock;
+        public Vector3 mooring;
+        public SpriteRenderer blast;
+        public Sprite[] blastFrames;
+        const int Breached = 8; // Bits 1 and 2 are bridges. Old saves used 4 for the automatic ship.
+        float blastTime = -1f;
+        int blastDamage;
+        public bool CanLaunch => port && barricade && barricade.gameObject.activeSelf && crossing < 0;
         public SpriteRenderer exitBeaconRenderer;
         public Sprite[] exitBeaconLitFrames, muzzleChargeFrames, trenchDustFrames, dropLineFrames;
         public SpriteRenderer[] dropEffects;
@@ -71,10 +80,10 @@ namespace EpochOfWar.Combat
         Vector3 eliteHome;
         int batch, offset;
         float crossing = -1, victory = -1;
-        bool dead, hit, done, falling, eliteEngaged, warnedAboutSpans;
+        bool dead, done, falling, eliteEngaged, warnedAboutSpans;
         Vector3 safe;
         bool started, interrupted, subscribed;
-        int localFlags, fallCost = 1, firelineCost = 1;
+        int localFlags, fallCost = 1;
         public bool Active => started;
         public Sprite[] danger;
 
@@ -160,7 +169,11 @@ namespace EpochOfWar.Combat
             offset = run != null ? Mathf.Clamp(run.State.fieldBatch, 0, units.Length) : 0;
             var data = run != null ? run.Data : GameDataLoader.LoadAll();
             fallCost = data?.Trial?.fallDamage ?? 1;
-            firelineCost = data?.Trial?.fireline ?? 1;
+            if (port && barricade)
+            {
+                blastDamage = data.Trial.bomb[Mathf.Clamp((run?.State.eraOrder ?? 3) - 1, 0, data.Trial.bomb.Length - 1)];
+                RestoreFireship();
+            }
             if (spans != null && run != null)
                 for (int i = 0; i < spans.Length; i++)
                     if (spans[i] && run.FieldHas(1 << i)) spans[i].RestoreLowered();
@@ -173,6 +186,9 @@ namespace EpochOfWar.Combat
         {
             if (!Active) return string.Empty;
             bool en = LocalizationService.IsEnglish;
+            if (CanLaunch && hero && hero.transform.position.x >= mooring.x - 6 &&
+                hero.transform.position.x < barricade.transform.position.x && hero.transform.position.y < 3)
+                return en ? "Release fireship at 105m · F / strike / shoot" : "105米处解缆撞开海链门 · F / 近战 / 射击";
             string label = port ? (en ? "Harbor · anchors " : "金角湾 · 解双锚 ")
                 : (en ? "Walls · ropes " : "断墙 · 放桥 ");
             int left = spans != null ? System.Array.FindIndex(spans, b => b && !b.IsLowered) : -1;
@@ -219,7 +235,6 @@ namespace EpochOfWar.Combat
             if (port)
             {
                 CombatEventBus.RaiseToast((FieldHas(1) ? 1 : 0) + (FieldHas(2) ? 1 : 0) + " / 2");
-                if (i == 0 && MarkField(4)) { crossing = Time.time; hit = false; }
             }
         }
 
@@ -237,11 +252,8 @@ namespace EpochOfWar.Combat
             dead = false;
             interrupted = false;
             falling = false;
-            crossing = -1f;
-            hit = false;
             warnedAboutSpans = false;
-            if (ship) ship.enabled = false;
-            if (sight) sight.enabled = false;
+            RestoreFireship();
             for (int i = 0; i < drops.Length; i++) drops[i] = -1f;
             if (dropEffects != null)
                 foreach (var cue in dropEffects)
@@ -254,7 +266,6 @@ namespace EpochOfWar.Combat
                          FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (shot && shot.gameObject.scene == gameObject.scene)
                     shot.gameObject.SetActive(false);
-            burned.Clear();
             if (hero) safe = hero.transform.position;
             if (!done)
             {
@@ -272,12 +283,10 @@ namespace EpochOfWar.Combat
             if (!hero.IsAlive)
             {
                 dead = true;
-                crossing = -1f;
-                if (ship) ship.enabled = false;
-                if (sight) sight.enabled = false;
                 return;
             }
             if (dead) ResetForRespawn();
+            AdvanceFireship(Time.deltaTime);
             var p = hero.transform.position;
             // A fast descent can cross a thin trigger between physics samples.
             if (p.y < -5f) { falling = false; Fall(); return; }
@@ -329,8 +338,6 @@ namespace EpochOfWar.Combat
             }
             if (EliteDown)
             {
-                if (ship) ship.enabled = false;
-                if (sight) sight.enabled = false;
                 if (spans != null && spans.Any(s => s && !s.IsLowered))
                 {
                     if (!warnedAboutSpans)
@@ -372,41 +379,68 @@ namespace EpochOfWar.Combat
                 }
                 return;
             }
-            if (!port || crossing < 0) return;
-            float t = Time.time - crossing;
-            if (sight)
-            {
-                sight.enabled = t < 1.5f;
-                if (sight.enabled)
-                {
-                    if (warning is { Length: > 0 }) sight.sprite = warning[(int)(t * 10) % warning.Length];
-                    return;
-                }
-            }
-            else if (t < 1.5f) return;
-            float x = 94 + (t - 1.5f) * 9;
-            if (ship)
-            {
-                ship.enabled = x < 134;
-                if (!ship.enabled) { crossing = -1; return; }
-                ship.transform.position = new Vector3(x, 0);
-                if (sailing is { Length: > 0 }) ship.sprite = sailing[(int)(t * 12) % sailing.Length];
-            }
-            else if (x >= 134) { crossing = -1; return; }
-            if (!hit && Mathf.Abs(p.x - x) < 3 && p.y < 1.8f)
-            {
-                hit = true;
-                DamageRules.ApplyHostileDamage(hero, Vector2.right, 3, ship ? ship.gameObject : gameObject,
-                    damage: firelineCost, attackId: DamageRules.NewAttackId());
-            }
-            if (units != null)
-                foreach (var a in units)
-                    if (a && a.isActiveAndEnabled && a.IsAlive && a.transform.position.y < 1.8f &&
-                        Mathf.Abs(a.transform.position.x - x) < 2 && burned.Add(a))
-                        a.ApplyDamage(new DamagePayload(48, 0, Vector2.right, 0, true, 0, 0,
-                            ship ? ship.gameObject : gameObject, false));
         }
 
-        readonly System.Collections.Generic.HashSet<EnemyUnitController> burned = new();
+        void RestoreFireship()
+        {
+            if (!port || !barricade) return;
+            crossing = blastTime = -1;
+            bool closed = !FieldHas(Breached);
+            barricade.gameObject.SetActive(closed);
+            ship.enabled = closed;
+            ship.transform.position = mooring;
+            sight.enabled = blast.enabled = false;
+            if (closed) mooringLock.ResetLock();
+            else mooringLock.Release();
+        }
+
+        internal bool Launch()
+        {
+            if (!CanLaunch) return false;
+            crossing = 0;
+            sight.enabled = true;
+            return true;
+        }
+
+        void AdvanceFireship(float dt)
+        {
+            if (!port || !barricade) return;
+            if (blastTime >= 0)
+            {
+                blastTime += dt;
+                int index = (int)(blastTime * 14);
+                if (index < blastFrames.Length) blast.sprite = blastFrames[index];
+                else { blast.enabled = false; blastTime = -1; }
+                return;
+            }
+            if (!ship.enabled) return;
+            ship.sprite = sailing[(int)(Time.time * 12) % sailing.Length];
+            if (crossing < 0) return;
+            crossing += dt;
+            sight.enabled = crossing < .8f;
+            if (sight.enabled) sight.sprite = warning[(int)(crossing * 10) % warning.Length];
+            float t = Mathf.Clamp01(crossing / 1.65f);
+            float gateX = barricade.transform.position.x;
+            // Stop when the ram penetrates the near face, before the hull passes through.
+            float impact = gateX - barricade.size.x * .5f - ship.sprite.bounds.max.x + .5f;
+            ship.transform.position = mooring + Vector3.right * ((impact - mooring.x) * t * t);
+            if (t < 1) return;
+
+            crossing = -1;
+            ship.enabled = false;
+            barricade.gameObject.SetActive(false);
+            blastTime = 0;
+            blast.sprite = blastFrames[0];
+            blast.enabled = true;
+            WaterShockwaveBus.EmitShockwave(gateX);
+            WaterShockwaveBus.RaiseHeavyImpact(.55f, Vector2.right);
+            MarkField(Breached);
+            if (units == null) return;
+            foreach (var guard in units)
+                if (guard && guard.isActiveAndEnabled && guard.IsAlive &&
+                    Mathf.Abs(guard.transform.position.x - gateX) <= 6 && guard.transform.position.y < 3)
+                    guard.ApplyDamage(new DamagePayload(blastDamage, 0, Vector2.right, 0, true, 0, 0,
+                        ship.gameObject, false));
+        }
     }
 }

@@ -14,19 +14,24 @@ namespace EpochOfWar.Combat
         public Sprite[] hitFrames;
         public Sprite[] deathFrames;
         public Sprite cutSprite;
+        public SpriteRenderer snap;
+        public Sprite[] snapFrames;
+        public FerryTarget splashVictim;
+        bool retiring, splashed;
+        bool Cauldron => id == 13 || id == 28;
         public Sprite[] arrowFrames;
         public Material arrowMaterial;
         public Material barMaterial;
 
         public int MaxHp => id == 26 ? 105 : id == 24 ? 45 : 30;
         public int CurrentHp { get; private set; }
-        public bool IsAlive => CurrentHp > 0 && isActiveAndEnabled;
+        public bool IsAlive => CurrentHp > 0 && isActiveAndEnabled && !retiring;
         public Bounds BodyBounds => GetComponent<BoxCollider2D>().bounds;
-        public bool IsShootableActive => IsAlive && !cut && (id == 11 || Mechanism);
+        public bool IsShootableActive => IsAlive && !cut && (id == 6 || id == 11 || Mechanism);
         public bool IsCut => cut;
         bool Mechanism => id == 13 || id == 16 || id == 27 || id == 28;
         bool Soldier => id >= 24 && id <= 26;
-        bool Dummy => id == 5 || id == 6 || id == 8 || id == 11 || id == 18 || id == 30 || id == 31;
+        bool Dummy => id == 5 || id == 8 || id == 11 || id == 18 || id == 30 || id == 31;
         bool RopePost => id == 16 || id == 27;
 
         float clock, flash, aim, aimY;
@@ -84,6 +89,8 @@ namespace EpochOfWar.Combat
         void OnEnable()
         {
             CurrentHp = MaxHp;
+            retiring = splashed = false;
+            if (snap) snap.enabled = false;
             dodged = false;
             cut = false;
             dead = false;
@@ -107,6 +114,7 @@ namespace EpochOfWar.Combat
             if (art != null)
             {
                 art.color = Color.white;
+                if (Cauldron) art.transform.localPosition = Vector3.down * 1.75f;
                 Sprite idle = baseIdleSprite;
                 if (idle == null && idleFrames != null && idleFrames.Length > 0)
                     idle = idleFrames[0];
@@ -153,13 +161,26 @@ namespace EpochOfWar.Combat
         public bool OnShotByHeroArrow(Vector2 point, Vector2 direction, GameObject shooter)
         {
             if (owner == null || shooter != owner.hero.gameObject || !IsShootableActive) return false;
-            if (owner.Shoot(id, direction))
-            {
-                if (RopePost)
-                    Cut();
-                else
-                    gameObject.SetActive(false);
-            }
+            if (id == 6 || id == 11) TriggerHit();
+            if (Cauldron) Drop(direction);
+            else if (owner.Shoot(id, direction) && RopePost) Cut();
+            return true;
+        }
+
+        public void Retire()
+        {
+            if (!hitPlaying) { gameObject.SetActive(false); return; }
+            retiring = true;
+            if (bodyCollider) bodyCollider.enabled = false;
+        }
+
+        bool Drop(Vector2 direction)
+        {
+            // Shoot can synchronously advance the lesson and retire this target.
+            TriggerHit();
+            if (!owner.Shoot(id, direction)) { hitPlaying = false; return false; }
+            if (snap) { snap.sprite = snapFrames[0]; snap.enabled = true; }
+            Retire();
             return true;
         }
 
@@ -171,7 +192,10 @@ namespace EpochOfWar.Combat
 
         public DamageResult ApplyDamage(in DamagePayload hit)
         {
-            if (!IsAlive || !hit.IsPlayerAttack || Mechanism || cut) return default;
+            if (!IsAlive || !hit.IsPlayerAttack || cut) return default;
+            if (id == 28 && owner && Drop(Vector2.down))
+                return new DamageResult(true, false, false, false, false, 0);
+            if (Mechanism) return default;
             bool blocked = (id == 9 || id == 24) && owner != null && owner.X < transform.position.x && !hit.GuardBreak;
             int damage = Mathf.Max(1, blocked ? hit.Amount / 3 : hit.Amount);
             flash = 0.14f;
@@ -212,7 +236,8 @@ namespace EpochOfWar.Combat
             hitCount++;
             hitPlaying = true;
             hitElapsed = 0f;
-            hitDuration = Dummy ? 0.55f : 0.65f;
+            hitDuration = Cauldron ? 1f : Dummy ? 0.55f : 0.65f;
+            ApplyFrame(frames[0]);
             if (Dummy)
                 StartStrawBurst();
         }
@@ -278,9 +303,9 @@ namespace EpochOfWar.Combat
                 dodged = Mathf.Abs(owner.X - aim) > (id == 25 ? 1.3f : 1.8f) || verticalDodge ||
                     (id == 7 && owner.InHeroDodgeWindow);
                 if (!dodged)
-                    owner.hero.ApplyDamage(new DamagePayload(id == 26 ? 18 : 9, 0,
-                        owner.X >= transform.position.x ? Vector2.right : Vector2.left, 1, false, 0, 0,
-                        gameObject, false, DamageRules.NewAttackId()));
+                    DamageRules.ApplyHostileDamage(owner.hero,
+                        owner.X >= transform.position.x ? Vector2.right : Vector2.left, 1, gameObject,
+                        poiseDamage: 0, hitstopFrames: 0, attackId: DamageRules.NewAttackId());
                 if (id == 25)
                     LaunchArrow();
                 clock = 3.5f;
@@ -314,9 +339,30 @@ namespace EpochOfWar.Combat
                 hitElapsed += dt;
                 float t = hitDuration > 0.0001f ? Mathf.Clamp01(hitElapsed / hitDuration) : 1f;
                 int frame = Mathf.Clamp((int)(t * hitFrames.Length), 0, hitFrames.Length - 1);
+                if (Cauldron)
+                {
+                    float fall = Mathf.Clamp01((hitElapsed * 12f - 3f) / 5f);
+                    float ground = splashVictim ? splashVictim.transform.position.y : 0f;
+                    art.transform.position = new Vector3(transform.position.x,
+                        Mathf.Lerp(transform.position.y - 1.75f, ground, fall * fall));
+                    if (snap && snap.enabled)
+                    {
+                        int index = (int)(hitElapsed * 20f);
+                        if (index < snapFrames.Length) snap.sprite = snapFrames[index];
+                        else snap.enabled = false;
+                    }
+                    if (frame >= 8 && !splashed)
+                    {
+                        splashed = true;
+                        if (splashVictim && splashVictim.IsAlive) splashVictim.Kill();
+                    }
+                }
                 ApplyFrame(hitFrames[frame]);
                 if (hitElapsed >= hitDuration)
+                {
                     hitPlaying = false;
+                    if (retiring) gameObject.SetActive(false);
+                }
                 return;
             }
             if (Warning && attackFrames != null && attackFrames.Length > 0)

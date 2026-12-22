@@ -8,6 +8,7 @@ namespace EpochOfWar.Combat
  public sealed class CampaignEffects
  {
     public Sprite[] tracer, muzzle, single, dual, ring, grenade, wood, stone;
+    public Sprite[] rocket, glint, fireBurst;
     public Sprite crater;
     public Material unlit;
     [System.NonSerialized] readonly Dictionary<MonoBehaviour, List<GameObject>> activeViews = new();
@@ -76,6 +77,7 @@ namespace EpochOfWar.Combat
         view.sortingOrder = order;
         view.flipX = left;
         if (unlit) view.sharedMaterial = unlit;
+        bool missile = frames == rocket && end.HasValue;
         bool arc = frames == grenade;
         if (arc) view.transform.localScale = new Vector3(.42f, .42f, 1);
         if (frames == tracer && end.HasValue)
@@ -99,7 +101,13 @@ namespace EpochOfWar.Combat
             Pose(view, frames, t);
             if (frames == tracer && frames.Length == 1) t = Mathf.Floor(t * 8) / 7;
             var point = Vector3.Lerp(start, end ?? start, t);
-            if (arc) point.y += 14 * t * (1 - t);
+            if (arc || missile) point.y += 14 * t * (1 - t);
+            if (missile)
+            {
+                Vector3 tangent = end.Value - start + Vector3.up * (14 * (1 - 2 * t));
+                view.transform.rotation = Quaternion.Euler(0, 0,
+                    Mathf.Atan2(tangent.y, Mathf.Abs(tangent.x)) * Mathf.Rad2Deg * (left ? -1 : 1));
+            }
             view.transform.position = point;
             yield return null;
         }
@@ -112,7 +120,10 @@ namespace EpochOfWar.Combat
  [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(SpriteRenderer))]
  public sealed class CampaignFighter : MonoBehaviour, INavalVolleyTarget
  {
+    // The HUD and serialized stages reserve 4–5 for elites and 6–7 for bosses.
+    public const int Sapper = -1, Voltigeur = -2, Rocketeer = -3;
     public int kind, wave;
+    internal int GoldReward => goldReward;
     public Sprite[] idle,walk,hurt,hit,death,charge,command,stagger;
     MaterialPropertyBlock flash;
     Transform hpRoot, hpFill;
@@ -281,6 +292,7 @@ namespace EpochOfWar.Combat
     internal void ConfigureSoldier(EnemyData data, EnemyCombatRules combat, float defaultSpeed)
     {
         rules = combat;
+        goldReward = data.goldFirstClear;
         maxPoise = poise = data.poise;
         speed = data.moveSpeedPx > 0 ? data.moveSpeedPx / 16f : defaultSpeed;
     }
@@ -323,6 +335,109 @@ namespace EpochOfWar.Combat
         if(!field.SafeStart && cue.ContainsX(field.hero.transform.position.x) && Mathf.Abs(field.hero.transform.position.y-originY)<2.5f)
             DamageRules.ApplyHostileDamage(field.hero,Vector2.up,3,gameObject,damage:damage,attackId:DamageRules.NewAttackId());
     }
+    float targetY;
+    bool launched;
+    const float AimSeconds = .55f;
+
+    void Specialist(float dx)
+    {
+        float now = Time.time;
+        var hero = field.hero;
+        bool axe = kind == Sapper, sniper = kind == Voltigeur;
+        float reach = axe ? rules.preferredMinRange : rules.rangedAttackRange + rules.preferredMinRange;
+        if (move == Move.Stunned && now < next) return;
+        if (shooting && sniper && hero.IsHiddenBySmoke) { Cancel(rules.recoverSeconds); return; }
+        if (shooting)
+        {
+            first.Tick();
+            float t = Mathf.InverseLerp(attackStart, windup, now);
+            // The kneeling aim is F04–05. Keep muzzle flash frames for the shot.
+            float pose = sniper ? Mathf.Min(.37f, t) : axe ? t * .62f : t;
+            CampaignEffects.Pose(art, hit, pose);
+            // F07 ignites the rocket. Flight and the ground ring end on the same tick.
+            if (kind == Rocketeer && !launched && t >= .5f && now < windup)
+            {
+                launched = true;
+                int flightVersion = cueVersion;
+                field.effects.Play(this, field.effects.rocket,
+                    transform.position + new Vector3(direction * 1.45f, 2.25f), windup - now,
+                    new Vector3(targetX, targetY), direction < 0, cancelled: () => flightVersion != cueVersion);
+            }
+            if (now < windup) return;
+            Vector3 target = hero.transform.position;
+            if (axe)
+            {
+                field.CleaveWood(body.position, direction, reach);
+                if (dx * direction >= 0 && Mathf.Abs(dx) <= reach &&
+                    Mathf.Abs(target.y - originY) <= box.size.y) Strike(damage);
+            }
+            else if (sniper)
+            {
+                CombatEventBus.RaiseCombatSound(CombatSound.VolleyLaunch);
+                var muzzle = transform.position + new Vector3(direction * 1.45f, 1.05f);
+                field.effects.Play(this, field.effects.muzzle, muzzle, .16f, left: direction < 0);
+                field.effects.Play(this, field.effects.tracer, muzzle,
+                    .08f, muzzle + Vector3.right * direction * (reach - 1.45f));
+                if (first.ContainsX(target.x) && Mathf.Abs(target.y - originY) < 2 && !field.Covered())
+                    Strike(damage);
+            }
+            else
+            {
+                var impact = new Vector3(targetX, targetY);
+                field.effects.Impact(this, impact);
+                field.effects.Play(this, field.effects.fireBurst, impact, .5f);
+                if (first.ContainsX(target.x) && Mathf.Abs(target.y - targetY) < box.size.y) Strike(damage);
+            }
+            first.Clear();
+            shooting = false;
+            move = Move.Rest;
+            until = now + rules.recoverSeconds;
+            next = until + (axe ? rules.recoverSeconds : rules.rangedCooldownSeconds);
+        }
+        if (move == Move.Rest && now < until)
+        {
+            if (sniper || axe) CampaignEffects.Pose(art, hit,
+                Mathf.Lerp(sniper ? .42f : .62f, 1, 1 - (until - now) / rules.recoverSeconds));
+            return;
+        }
+
+        move = Move.Approach;
+        direction = Mathf.Sign(dx);
+        art.flipX = direction < 0;
+        bool retreat = sniper && Mathf.Abs(dx) < rules.preferredMinRange && now < next;
+        if (!field.SafeStart && (retreat || Mathf.Abs(dx) > reach))
+        {
+            desiredSpeed = speed * direction * (retreat ? -1 : 1);
+            if (!HasFloorAhead(desiredSpeed)) desiredSpeed = 0;
+        }
+        CampaignEffects.Pose(art, desiredSpeed == 0 ? idle : walk, Mathf.Repeat(now, 1));
+        if (desiredSpeed != 0 || now < next || field.SafeStart || Mathf.Abs(dx) > reach ||
+            (!axe && hero.IsHiddenBySmoke)) return;
+
+        shooting = true;
+        struck = false;
+        move = Move.Windup;
+        attackStart = now;
+        float duration = sniper ? AimSeconds : axe ? rules.overheadCleave.contactSeconds[0] :
+            rules.hostileProjectile.maxLifetimeSeconds;
+        windup = now + duration;
+        int version = cueVersion;
+        if (sniper)
+        {
+            first.Show(transform, field.sightline, body.position.x + direction * reach / 2,
+                originY + .25f, reach, duration, direction < 0);
+            field.effects.Play(this, field.effects.glint, transform.position + new Vector3(direction * 1.45f, 1.05f),
+                duration, left: direction < 0, cancelled: () => version != cueVersion);
+        }
+        else if (!axe)
+        {
+            targetX = hero.transform.position.x;
+            targetY = hero.transform.position.y;
+            first.Show(transform, field.warning, targetX, targetY + .25f, rules.heavyAttackRange * 2, duration);
+            launched = false;
+        }
+    }
+
     void Soldier(float dx){
         float now=Time.time;
         var hero=field.hero;
@@ -427,14 +542,14 @@ namespace EpochOfWar.Combat
         art=GetComponent<SpriteRenderer>();box=GetComponent<BoxCollider2D>();
         spawn=transform.position;originY=spawn.y;
         body = ConfigureBody(box);
-        var db = GameDataLoader.LoadAll();
         if (kind >= 6)
-            goldReward = db.GetBoss(CampaignField.FighterId(kind))?.goldReward ?? 0;
-        else
+            goldReward = GameDataLoader.LoadAll().GetBoss(CampaignField.FighterId(kind))?.goldReward ?? 0;
+        else if (rules == null)
         {
-            var enemy = db.GetEnemy(CampaignField.FighterId(kind));
-            goldReward = enemy != null ? enemy.goldFirstClear : 0;
-            if (rules == null && enemy != null)
+            var db = GameDataLoader.LoadAll();
+            string id = CampaignField.FighterId(kind);
+            var enemy = db.GetEnemy(id) ?? System.Array.Find(CampaignField.Roster(db).era4Enemies, e => e.id == id);
+            if (enemy != null)
                 ConfigureSoldier(enemy, db.Enemies.combatRules,
                     db.GetEnemy("enm_e4_elite_grenadier_officer").moveSpeedPx / 16f);
         }
@@ -452,7 +567,7 @@ namespace EpochOfWar.Combat
         CurrentHp-=amount;
         Flash(true);
         hurtStart = Time.time;
-        if (IsAlive) CampaignEffects.Pose(art, hurt, 0);
+        if (IsAlive && !(kind == Sapper && shooting)) CampaignEffects.Pose(art, hurt, 0);
         RefreshBar();
         bool staggered = false;
         if (!IsAlive)
@@ -469,13 +584,17 @@ namespace EpochOfWar.Combat
         }
         else if (kind < 6)
         {
-            poise -= Mathf.Max(0, p.PoiseDamage);
+            float side = p.Source ? p.Source.transform.position.x - body.position.x : -p.Direction.x;
+            bool braced = kind == Sapper && shooting && side * direction > 0 && !p.GuardBreak;
+            int loss = Mathf.Max(0, p.PoiseDamage);
+            poise -= braced ? Mathf.CeilToInt(loss * .5f) : loss;
             staggered = poise <= 0 || p.GuardBreak;
             if (staggered)
             {
                 poise = maxPoise;
                 Cancel(Mathf.Max(rules.staggerSeconds, move == Move.Stunned ? next - Time.time : 0));
             }
+            if (braced && !staggered) return new DamageResult(true, false, false, false, false, amount);
             recoilUntil = Time.time + rules.hurtRecoilSeconds;
             body.velocity = new Vector2(0, body.velocity.y);
             float impulse = p.Direction.normalized.x * p.KnockbackImpulse;
@@ -544,7 +663,13 @@ namespace EpochOfWar.Combat
             if(move==Move.Rest || move==Move.Stunned || move==Move.Approach)art.flipX=dx<0;
             Boss(dx);return;
         }
-        Soldier(dx);
+        if (kind < 0)
+        {
+            Specialist(dx);
+            if (Time.time - hurtStart < rules.hurtRecoilSeconds && !(kind == Sapper && shooting))
+                CampaignEffects.Pose(art, hurt, (Time.time - hurtStart) / rules.hurtRecoilSeconds);
+        }
+        else Soldier(dx);
     }
  }
 }

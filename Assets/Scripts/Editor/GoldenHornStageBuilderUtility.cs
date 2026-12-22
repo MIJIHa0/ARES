@@ -716,15 +716,6 @@ namespace EpochOfWar.Editor
                 Box(Place(terrain, "Western Boundary", -8f, 5f), GroundLayer, new Vector2(0.5f, 13f));
                 Place(root, Stage.bottomBandType, 0f, Stage.waterLineWorldY);
 
-                Sprite px = AssetDatabase.LoadAssetAtPath<Sprite>(PixelArt);
-                if (px)
-                {
-                    Transform shore = Place(terrain, "HarborShadowBacking", 140f, -2.805f);
-                    var sr = Renderer(shore, px, Unlit, "PlayBack", -1);
-                    sr.color = new Color32(14, 22, 34, 255);
-                    shore.localScale = new Vector3(600f / px.bounds.size.x, 0.2267f / px.bounds.size.y, 1f);
-                }
-
                 // Screen 1: Sea-Chain Gatehouse + Start Ares Shrine + Greek-Fire Cauldron
                 Transform s1 = screens[0];
                 Transform westGate = Prop(s1, "PROP_Horn_ChainGatehouse", 8.5f);

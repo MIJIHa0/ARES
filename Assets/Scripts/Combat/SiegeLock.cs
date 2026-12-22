@@ -10,7 +10,8 @@ namespace EpochOfWar.Combat
     public sealed class SiegeLock : MonoBehaviour, IInteractiveMechanism, IShootableTarget
     {
         public ShootableRopeDrawbridge bridge;
-        public SiegeProgress counterweight;
+        public SiegeProgress counterweight, fireship;
+        public UnityEngine.Rendering.Universal.Light2D lantern;
         public StRomanusBossController boss;
         public Sprite open;
         public SpriteRenderer pontoon;
@@ -30,6 +31,7 @@ namespace EpochOfWar.Combat
             {
                 EnsureCaptured();
                 if (!isActiveAndEnabled || released) return false;
+                if (fireship) return fireship.CanLaunch;
                 if (bridge) return bridge.IsShootableActive;
                 if (boss) return boss.IsActive && boss.IsAlive;
                 return counterweight != null;
@@ -55,6 +57,7 @@ namespace EpochOfWar.Combat
             EnsureCaptured();
             GetComponent<SpriteRenderer>().sprite = original;
             transform.localPosition = home;
+            if (lantern) lantern.enabled = true;
             released = false;
             enabled = true;
         }
@@ -68,24 +71,30 @@ namespace EpochOfWar.Combat
         {
             if (!IsShootableActive) return false;
             if (bridge) return bridge.OnShotByHeroArrow(p, d, source);
-            if (boss) boss.TriggerCounterweightStagger(2.4f);
+            if (fireship)
+            {
+                if (!fireship.Launch()) return false;
+            }
+            else if (boss) boss.TriggerCounterweightStagger(2.4f);
             else if (counterweight && !counterweight.BreakGun()) return false;
             Release();
             return true;
         }
 
-        void Release()
+        internal void Release()
         {
             EnsureCaptured();
             if (open) GetComponent<SpriteRenderer>().sprite = open;
             if (companion) companion.sprite = companionOpen;
             transform.localPosition += releasedOffset;
+            if (lantern) lantern.enabled = false;
             released = true;
             enabled = false;
         }
 
         void Update()
         {
+            if (lantern) lantern.intensity = 2.4f + 1.2f * Mathf.Sin(Time.time * 5f);
             if (bridge && !bridge.IsShootableActive)
             {
                 if (companion) companion.sprite = companionOpen;

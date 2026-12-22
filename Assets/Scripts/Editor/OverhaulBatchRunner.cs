@@ -14,21 +14,24 @@ namespace EpochOfWar.Editor
 {
     public static class OverhaulBatchRunner
     {
-        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v3";
+        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v6";
 
-        [MenuItem("Tools/EpochOfWar/Rebuild All Overhaul Scenes (Era3 + Era4 + Ferry + WorldMap)")]
+        [MenuItem("Tools/EpochOfWar/Rebuild All Overhaul Scenes (Era2 Orleans + Era3 + Era4 + Ferry + WorldMap)")]
         public static void RebuildAllOverhaulScenes()
         {
-            Debug.Log("[OverhaulBatchRunner] 1/4 Rebuilding Era 3 stages (Theodosian, GoldenHorn, StRomanus)...");
+            Debug.Log("[OverhaulBatchRunner] 1/5 Rebuilding Era 2 OrleansBridge (waterline arch seam fix)...");
+            OrleansStageBuilderUtility.BuildAndWireOrleansStage();
+
+            Debug.Log("[OverhaulBatchRunner] 2/5 Rebuilding Era 3 stages (Theodosian, GoldenHorn, StRomanus)...");
             Era3OverhaulBuilderUtility.BuildAllEra3();
 
-            Debug.Log("[OverhaulBatchRunner] 2/4 Rebuilding Era 4 stages (LaHayeSainte, IronBridge, Waterloo)...");
+            Debug.Log("[OverhaulBatchRunner] 3/5 Rebuilding Era 4 stages (LaHayeSainte, IronBridge, Waterloo)...");
             LateSceneBuilder.Build();
 
-            Debug.Log("[OverhaulBatchRunner] 3/4 Rebuilding Tutorial_Ferry (V5 Aegean Harbor)...");
+            Debug.Log("[OverhaulBatchRunner] 4/5 Rebuilding Tutorial_Ferry (V6 Open-Arch Harbor)...");
             FerryBuilder.Build();
 
-            Debug.Log("[OverhaulBatchRunner] 4/4 Refreshing WorldMap_Main & BuildSettings...");
+            Debug.Log("[OverhaulBatchRunner] 5/5 Refreshing WorldMap_Main & BuildSettings...");
             var buildWm = typeof(WorldMapSceneBuilderUtility).GetMethod(
                 "BuildWorldMapScene",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
@@ -65,42 +68,49 @@ namespace EpochOfWar.Editor
 
             CaptureStage("Assets/Scenes/Tutorial_Ferry.unity", new[]
             {
-                ("01_Ferry_Start.png", 16f, 3.6f),
-                ("02_Ferry_MidCamp.png", 96f, 3.6f),
-                ("03_Ferry_Beacon.png", 137f, 3.6f)
+                ("01_Ferry_Start.png", 16f, 2.8f),
+                ("02_Ferry_ArchBay.png", 66f, 2.6f),
+                ("03_Ferry_MidCamp.png", 96f, 2.8f),
+                ("04_Ferry_Beacon.png", 137f, 2.8f)
+            });
+
+            CaptureStage("Assets/Scenes/Era2_RainSiegeBridge.unity", new[]
+            {
+                ("05_Era2_Orleans_ArchWater.png", 44f, 3.0f)
             });
 
             CaptureStage("Assets/Scenes/Era3_TheodosianWalls.unity", new[]
             {
-                ("04_Era3_Theodosian_V2.png", 252f, 3.6f)
+                ("06_Era3_Theodosian_V2.png", 252f, 3.6f)
             });
 
             CaptureStage("Assets/Scenes/Era3_GoldenHorn.unity", new[]
             {
-                ("05_Era3_GoldenHorn_Shuttle.png", 122f, 3.6f)
+                ("07_Era3_GoldenHorn_Fireship.png", 112f, 3.4f)
             });
 
             CaptureStage("Assets/Scenes/Era3_Boss_StRomanus.unity", new[]
             {
-                ("06_Era3_Boss_StRomanus.png", 20f, 4.5f)
+                ("08_Era3_Boss_StRomanus.png", 20f, 4.5f)
             });
 
             CaptureStage("Assets/Scenes/Era4_LaHayeSainte.unity", new[]
             {
-                ("07_Era4_LaHayeSainte_Start.png", 22f, 3.9f),
-                ("08_Era4_LaHayeSainte_Courtyard.png", 92f, 3.9f)
+                ("09_Era4_LaHayeSainte_Zone1.png", 26f, 3.9f),
+                ("10_Era4_LaHayeSainte_Zone2.png", 122f, 3.9f),
+                ("11_Era4_LaHayeSainte_Zone3.png", 210f, 3.9f)
             });
 
             CaptureStage("Assets/Scenes/Era4_IronBridgeTrench.unity", new[]
             {
-                ("09_Era4_IronBridge_Deck.png", 24f, 3.6f),
-                ("10_Era4_IronBridge_Trench.png", 76f, 2.2f),
-                ("11_Era4_IronBridge_Winch.png", 256f, 3.6f)
+                ("12_Era4_IronBridge_Zone1.png", 24f, 3.6f),
+                ("13_Era4_IronBridge_Zone2_Foundry.png", 150f, 3.6f),
+                ("14_Era4_IronBridge_Winch.png", 256f, 3.6f)
             });
 
             CaptureStage("Assets/Scenes/Era4_Boss_Waterloo.unity", new[]
             {
-                ("12_Era4_Boss_Waterloo.png", 20f, 3.9f)
+                ("15_Era4_Boss_Waterloo.png", 20f, 3.9f)
             });
 
             CaptureWorldMapEra4();
@@ -155,10 +165,15 @@ namespace EpochOfWar.Editor
                 controller.CloseActiveModal(checkSmokeTrigger: false);
                 controller.SendMessage("RebuildTrackNodes");
                 controller.RefreshAllVisuals();
-                RenderCanvasToPng(cam, canvas, Path.Combine(QaDir, "13_WorldMap_Era4_Board.png"));
+                RenderCanvasToPng(cam, canvas, Path.Combine(QaDir, "16_WorldMap_Era4_Board.png"));
 
                 controller.OpenBlacksmithModal(isPostBossVisit: false);
-                RenderCanvasToPng(cam, canvas, Path.Combine(QaDir, "14_WorldMap_Era4_Blacksmith.png"));
+                RenderCanvasToPng(cam, canvas, Path.Combine(QaDir, "17_WorldMap_Era4_Blacksmith.png"));
+
+                LocalizationService.SetLanguage(GameLanguage.En, persist: false);
+                controller.OpenPostBossChoiceModal();
+                RenderCanvasToPng(cam, canvas, Path.Combine(QaDir, "18_WorldMap_PostBossChoice_EN.png"));
+                LocalizationService.SetLanguage(GameLanguage.Zh, persist: false);
             }
             finally
             {

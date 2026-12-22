@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Reflection;
 using EpochOfWar.Combat;
+using EpochOfWar.Core;
 using EpochOfWar.Rendering;
 using NUnit.Framework;
 using UnityEditor;
@@ -42,6 +43,21 @@ namespace EpochOfWar.Tests.EditMode
             Assert.True(p.salve && p.upgraded==1);
             Assert.AreEqual(requisition?165:95,p.gold);
             Assert.AreEqual(requisition?5:3,p.smoke);
+        }
+
+        [TestCase(4f, 0f)]
+        [TestCase(6f, 1.25f)]
+        [TestCase(7f, 1.25f)]
+        [TestCase(8.25f, 1.25f)]
+        [TestCase(10.5f, 2.7f)]
+        [TestCase(12f, 2.7f)]
+        [TestCase(17f, 2.7f)]
+        [TestCase(20f, 2.7f)]
+        [TestCase(22f, 0f)]
+        public void CourierStopsOnDecks(float x, float y)
+        {
+            Assert.AreEqual(y, FerryDirector.CourierPosition(x).y, .001f);
+            Assert.Greater(FerryDirector.CourierPosition(9.5f).y, 2f);
         }
 
         [Test]
@@ -122,16 +138,25 @@ namespace EpochOfWar.Tests.EditMode
                 // Hanging target (Step 6) sits low enough for mid-air/landing JumpAttack and must not use the grounded dummy hit sheet.
                 var hanging=targets.Single(t=>t.id==6);
                 Assert.AreEqual(2.65f,hanging.transform.position.y,0.01f);
-                Assert.AreEqual(0,hanging.hitFrames.Length);
+                Assert.AreEqual(8,hanging.hitFrames.Length);
+                Assert.IsTrue(hanging.hitFrames.All(s => s && s.name.Contains("HangingTarget_Hit")));
+                foreach (var pot in targets.Where(t => t.id == 13 || t.id == 28))
+                {
+                    Assert.AreEqual(12, pot.hitFrames.Length);
+                    Assert.IsTrue(pot.hitFrames.All(s => s && s.name.Contains("HangingCauldron_Drop")));
+                    Assert.AreEqual(8, pot.snapFrames.Length);
+                    Assert.IsTrue(pot.snapFrames.All(s => s && s.name.Contains("RopeSnap")));
+                    Assert.IsNotNull(pot.snap);
+                }
+                Assert.AreSame(targets.Single(t=>t.id==24), targets.Single(t=>t.id==28).splashVictim);
+                Assert.AreEqual(12, d.igniteFrames.Length);
+                VerifyHitPlayback(d, targets);
 
                 // Step 19 / Step 22 harbor warships must exist with fire-arrow volley wiring.
                 var crews=scene.GetRootGameObjects()
                     .SelectMany(r=>r.GetComponentsInChildren<TriremeArcherCrew>(true)).ToArray();
                 Assert.AreEqual(2,crews.Length,"Tutorial_Ferry must contain two TriremeArcherCrew harbor warships");
-                Assert.IsTrue(crews.Any(c=>Mathf.Abs(c.transform.position.x-84f)<0.01f &&
-                    Mathf.Abs(c.transform.position.y+1.6f)<0.01f),"West harbor trireme must be anchored at (84, -1.6)");
-                Assert.IsTrue(crews.Any(c=>Mathf.Abs(c.transform.position.x-128f)<0.01f &&
-                    Mathf.Abs(c.transform.position.y+1.6f)<0.01f),"East harbor trireme must be anchored at (128, -1.6)");
+                Assert.IsTrue(crews.All(c => c.GetComponentInParent<BuoyantWarShip>()));
                 foreach(var crew in crews)
                 {
                     var crewSo=new SerializedObject(crew);
@@ -153,7 +178,25 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_KingdomMirrorWater.mat"));
                 var stageDirector=Object.FindAnyObjectByType<BattlefieldStageDirector>();
                 Assert.IsNotNull(stageDirector);
-                Assert.AreEqual(-1.8f,stageDirector.waterLineWorldY,0.001f);
+                Assert.AreEqual(2, stageDirector.warShips.Length);
+                Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name.StartsWith("TILE_Ferry_ArchQuay")));
+                foreach (var tile in renderers.Where(r => r.sprite && r.sprite.name.Contains("Quay")))
+                {
+                    Assert.IsFalse(tile.flipY);
+                    Assert.That(stageDirector.waterLineWorldY - tile.bounds.min.y, Is.InRange(.06f, .12f));
+                }
+                foreach (var ship in stageDirector.warShips)
+                {
+                    Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name.StartsWith("TILE_Ferry_ArchQuay") &&
+                        r.bounds.min.x < ship.transform.position.x && r.bounds.max.x > ship.transform.position.x));
+                    Assert.Less(ship.transform.Find("Hull").GetComponent<SpriteRenderer>().bounds.min.y,
+                        stageDirector.waterLineWorldY);
+                }
+                Assert.IsNotNull(Object.FindAnyObjectByType<DriftingCloudLayer>());
+                Assert.IsTrue(renderers.Any(r => r.sharedMaterial && r.sharedMaterial.name == "MAT_QuantizedBanner"));
+                Assert.AreEqual(1, scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<MonoBehaviour>(true))
+                    .Count(c => c && c.GetType().FullName == "UnityEngine.Rendering.Universal.Light2D" &&
+                        c.GetType().GetProperty("lightType").GetValue(c).ToString() == "Global"));
                 Assert.IsTrue(stageDirector.waterReflectionEnabled);
                 Assert.IsNotNull(stageDirector.parallaxLayers.SingleOrDefault(l=>l.label=="Sky"));
                 Assert.IsNotNull(stageDirector.parallaxLayers.SingleOrDefault(l=>l.label=="BG3"));
@@ -169,6 +212,52 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsTrue(EditorBuildSettings.scenes.Any(s=>s.path=="Assets/Scenes/Tutorial_Ferry.unity"));
             }
             finally {EditorSceneManager.RestoreSceneManagerSetup(previous);}
+        }
+
+        static void VerifyHitPlayback(FerryDirector director, FerryTarget[] targets)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            void Tick(FerryTarget target, float dt) => typeof(FerryTarget).GetMethod("UpdateAnimation", flags)
+                .Invoke(target, new object[] { dt });
+            SpriteRenderer Prepare(int id)
+            {
+                var target = targets.Single(t => t.id == id);
+                var art = target.transform.Find("Art").GetComponent<SpriteRenderer>();
+                typeof(FerryTarget).GetField("art", flags).SetValue(target, art);
+                typeof(FerryTarget).GetField("bodyCollider", flags).SetValue(target, target.GetComponent<Collider2D>());
+                typeof(FerryTarget).GetMethod("OnEnable", flags).Invoke(target, null);
+                return art;
+            }
+            var dummy = targets.Single(t => t.id == 5);
+            var face = Prepare(5);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.IsTrue(dummy.ApplyDamage(new DamagePayload(1, 0, Vector2.right, 0, false, 0, 0,
+                    director.hero.gameObject, true)).Applied);
+                Assert.AreSame(dummy.hitFrames[0], face.sprite);
+                Tick(dummy, .22f);
+                Assert.AreSame(dummy.hitFrames[3], face.sprite);
+            }
+            dummy.Retire();
+            Assert.IsTrue(dummy.gameObject.activeSelf);
+            Assert.IsFalse(dummy.GetComponent<Collider2D>().enabled);
+            Tick(dummy, .5f);
+            Assert.IsFalse(dummy.gameObject.activeSelf);
+
+            typeof(FerryDirector).GetField("p", flags).SetValue(director, new FerryProgress { step = 22 });
+            Prepare(24);
+            var potArt = Prepare(28);
+            var pot = targets.Single(t => t.id == 28);
+            Assert.IsTrue(pot.OnShotByHeroArrow(Vector2.zero, Vector2.up, director.hero.gameObject));
+            Assert.IsTrue(pot.snap.enabled);
+            Tick(pot, .6f);
+            Assert.IsTrue(pot.splashVictim.IsAlive);
+            Tick(pot, .1f);
+            Assert.AreSame(pot.hitFrames[8], potArt.sprite);
+            Assert.AreEqual(pot.splashVictim.transform.position.y, potArt.transform.position.y, .01f);
+            Assert.IsFalse(pot.splashVictim.IsAlive);
+            Tick(pot, .4f);
+            Assert.IsFalse(pot.gameObject.activeSelf);
         }
 
         static int soldierArrowFrameCount(FerryTarget target) => target.arrowFrames != null ? target.arrowFrames.Length : 0;

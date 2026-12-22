@@ -1266,11 +1266,6 @@
       "en": "IMPERIAL BYZANTINE ARMORY"
     },
     {
-      "key": "worldmap.blacksmith.era3.subtitle",
-      "zh": "淬炼文艺复兴名兵与火绳枪械（自动继承上时代同系强化）",
-      "en": "Forge Renaissance steel & matchlocks (inherits previous-era family upgrades)"
-    },
-    {
       "key": "worldmap.btn.advance_era3",
       "zh": "跨入第三时代 · 1453 君士坦丁堡",
       "en": "ADVANCE TO ERA III · 1453 CONSTANTINOPLE"
@@ -1712,8 +1707,8 @@
     },
     {
       "key": "worldmap.blacksmith.subtitle",
-      "zh": "锻造强化现有兵器（每级伤害 +18%）或解锁本时代名兵",
-      "en": "Temper your arms (+18% DMG per level) or unlock famed Classical weapons."
+      "zh": "已持有的武器随时代免费进化，保留强化等级。可在此强化或购买新武器。",
+      "en": "Owned weapons evolve for free and keep their upgrades. Upgrade or buy new weapons here."
     },
     {
       "key": "worldmap.blacksmith.era2.title",
@@ -1722,8 +1717,8 @@
     },
     {
       "key": "worldmap.blacksmith.era2.subtitle",
-      "zh": "锻造强化现有兵器（每级伤害 +18%）或解锁中世纪名兵",
-      "en": "Temper your arms (+18% DMG per level) or unlock famed Medieval weapons."
+      "zh": "已持有的武器随时代免费进化，保留强化等级。可在此强化或购买新武器。",
+      "en": "Owned weapons evolve for free and keep their upgrades. Upgrade or buy new weapons here."
     },
     {
       "key": "worldmap.blacksmith.era3.title",
@@ -1732,13 +1727,13 @@
     },
     {
       "key": "worldmap.blacksmith.era3.subtitle",
-      "zh": "锻造强化现有兵器（每级伤害 +18%）或解锁 1453 文艺复兴名兵",
-      "en": "Temper your arms (+18% DMG per level) or unlock 1453 Renaissance arms."
+      "zh": "已持有的武器随时代免费进化，保留强化等级。可在此强化或购买新武器。",
+      "en": "Owned weapons evolve for free and keep their upgrades. Upgrade or buy new weapons here."
     },
     {
       "key": "worldmap.blacksmith.btn.upgrade",
-      "zh": "锻造升级 ({0}金)",
-      "en": "FORGE +1 ({0}g)"
+      "zh": "强化 +{1} → +{2} ({0}金)",
+      "en": "UPGRADE +{1} → +{2} ({0}g)"
     },
     {
       "key": "worldmap.blacksmith.btn.buy",
@@ -2091,8 +2086,8 @@
     },
     {
       "key": "boss.victory.choose_blacksmith",
-      "zh": "锻造升级兵器，将强化等级无缝继承至中世纪征程。",
-      "en": "Forge & upgrade arms — upgrades carry over into the Medieval Era."
+      "zh": "强化兵器。进入新时代时，武器免费进化并保留强化等级。",
+      "en": "Weapons evolve for free and keep their upgrades in the next era."
     },
     {
       "key": "boss.victory.choose_merchant",

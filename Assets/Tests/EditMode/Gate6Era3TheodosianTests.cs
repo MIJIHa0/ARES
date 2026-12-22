@@ -59,7 +59,8 @@ namespace EpochOfWar.Tests.EditMode
 
             Assert.IsTrue(run.AdvanceToNextEra());
             Assert.AreEqual(3, run.State.eraOrder);
-            Assert.AreEqual("wep_e3_kilij", run.State.equippedMeleeWeaponId);
+            Assert.AreEqual("wep_e3_partisan", run.State.equippedMeleeWeaponId, "Equipped Era 2 Halberd (Polearm) must auto-evolve for free into Era 3 Partisan!");
+            Assert.IsTrue(run.OwnsWeapon("wep_e3_kilij"), "Era 2 Longsword must auto-evolve into Era 3 Kilij.");
             Assert.AreEqual(2, run.GetWeaponUpgradeLevel("wep_e3_kilij"), "Era 3 Kilij must inherit Era 2 OneHand +2 upgrade!");
             Assert.IsTrue(run.HasPlayableCombatScene("Era3_TheodosianWalls"));
             Assert.AreEqual("Era3_TheodosianWalls", run.ResolveSceneNameForStageId("Era3_TheodosianWalls"));

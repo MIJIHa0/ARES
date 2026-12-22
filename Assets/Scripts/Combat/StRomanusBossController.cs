@@ -8,7 +8,7 @@ namespace EpochOfWar.Combat
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
     public sealed class StRomanusBossController : MonoBehaviour, IDamageable, INavalVolleyTarget, IBossEncounter
     {
-        enum Move { Idle, Walk, Guard, Dash, Command, Stagger, Death }
+        enum Move { Idle, Walk, Guard, Windup, Dash, Command, Stagger, Death }
         const float GuardSeconds = 1.2f;
         public float groundY, arenaMinX = 2f, arenaMaxX = 38f;
         public HeroVitalsAndFervor hero;
@@ -25,10 +25,14 @@ namespace EpochOfWar.Combat
         public Bounds BodyBounds => box.bounds;
 
         public Sprite[] idleFrames, walkFrames, shieldThrustFrames, rockfallCommandFrames, staggerFrames, deathFrames;
+        public Sprite[] guardFrames, guardAuraFrames, guardSparkFrames, commandBeamFrames, staggerStarsFrames;
+        public SpriteRenderer guardAura, guardSpark, commandBeam, staggerStars, thrustGlint, thrustTrail;
+        float sparkAge = -1f;
         public Sprite[] fallingRockFrames, rockShadowFrames, dustFrames;
         public SpriteRenderer cityGateRenderer, rock, shadow, dust;
         public Sprite cityGateCrackedSprite;
         public ParticleSystem gateEmbers;
+        public UnityEngine.Rendering.Universal.Light2D[] distantGuns;
         SpriteRenderer view;
         float dustAge = -1f, debrisAge = -1f;
         float spawnX;
@@ -103,6 +107,8 @@ namespace EpochOfWar.Combat
             if (data == null) return;
             CurrentHp = MaxHp;
             CurrentPhase = 1;
+            DeathFrame = 0;
+            if (gateEmbers && Application.isPlaying) gateEmbers.Clear();
             commandNext = false;
             debrisAge = dustAge = -1f;
             if (rock) rock.enabled = false;
@@ -121,12 +127,12 @@ namespace EpochOfWar.Combat
                     latch.ResetLock();
         }
 
-        void Flash(bool on)
+        void Flash(bool on, bool blocked = false)
         {
             if (!view) return;
             flash ??= new MaterialPropertyBlock();
             view.GetPropertyBlock(flash);
-            flash.SetColor(HitFlashColorId, Color.white);
+            flash.SetColor(HitFlashColorId, blocked ? new Color(.65f, .86f, 1f) : Color.white);
             flash.SetFloat(HitFlashId, on ? 1f : 0f);
             view.SetPropertyBlock(flash);
             flashUntil = on ? Time.time + .08f : 0f;
@@ -168,6 +174,13 @@ namespace EpochOfWar.Combat
 
         void Enter(Move next, float seconds = 0f)
         {
+            if (next != Move.Guard) sparkAge = -1f;
+            if (next == Move.Death)
+            {
+                debrisAge = dustAge = -1f;
+                if (dust) dust.enabled = false;
+                Flash(false);
+            }
             move = next;
             duration = seconds;
             age = 0f;
@@ -181,6 +194,16 @@ namespace EpochOfWar.Combat
             renderer.sprite = frames[Mathf.Clamp((int)(progress * frames.Length), 0, frames.Length - 1)];
         }
 
+        void Cue(SpriteRenderer effect, Sprite[] frames, bool visible, float t, float x, float y)
+        {
+            if (!effect) return;
+            effect.enabled = visible && frames is { Length: > 0 };
+            if (!effect.enabled) return;
+            effect.flipX = facing < 0;
+            effect.transform.localPosition = new Vector3(facing * x, y);
+            Pose(effect, frames, t);
+        }
+
         void DrawPose()
         {
             float t = duration > 0 ? Mathf.Clamp01(age / duration) : Mathf.Clamp01(age);
@@ -189,13 +212,25 @@ namespace EpochOfWar.Combat
             {
                 case Move.Idle: Pose(view, idleFrames, Mathf.Repeat(age, 1)); break;
                 case Move.Walk: Pose(view, walkFrames, Mathf.Repeat(age, 1)); break;
-                // Wind up and strike are contiguous portions of the same sheet.
-                case Move.Guard: Pose(view, shieldThrustFrames, t * .625f); break;
-                case Move.Dash: Pose(view, shieldThrustFrames, .625f + t * .375f); break;
+                case Move.Guard: Pose(view, guardFrames, Mathf.PingPong(age, .99f)); break;
+                case Move.Windup: Pose(view, shieldThrustFrames, .25f + .18f * Mathf.Min(1, t * 2)); break;
+                case Move.Dash: Pose(view, shieldThrustFrames, .4375f + t * .5625f); break;
                 case Move.Command: Pose(view, rockfallCommandFrames, t); break;
                 case Move.Stagger: Pose(view, staggerFrames, t); break;
                 case Move.Death: Pose(view, deathFrames, DeathFrame / 16f); break;
             }
+
+            Cue(guardAura, guardAuraFrames, IsGuarding, Mathf.Repeat(age * 1.5f, 1), 1.15f, 0);
+            Cue(guardSpark, guardSparkFrames, IsGuarding && sparkAge >= 0 && sparkAge < .24f,
+                sparkAge / .24f, 1.65f, 1.9f);
+            Cue(commandBeam, commandBeamFrames, move == Move.Command, Mathf.Repeat(age * 1.5f, 1), 0, 0);
+            Cue(staggerStars, staggerStarsFrames, IsStaggered, Mathf.Repeat(age * 2, 1), 0, 4.1f);
+            Cue(thrustGlint, guardSparkFrames, move == Move.Windup || move == Move.Dash, t,
+                move == Move.Dash ? 2.7f : 1.8f, 2.25f);
+            if (thrustGlint) thrustGlint.color = Color.Lerp(new Color(1,.12f,.08f), new Color(1,.78f,.25f),
+                move == Move.Dash ? 1 : t);
+            Cue(thrustTrail, shieldThrustFrames, move == Move.Dash, .4375f + t * .375f, -1.5f * t, 0);
+            if (thrustTrail) thrustTrail.color = new Color(1,.24f,.08f,.55f * (1 - t));
 
             bool casting = move == Move.Command && IsActive && !intro;
             if (shadow) shadow.enabled = casting;
@@ -232,6 +267,7 @@ namespace EpochOfWar.Combat
         void Update()
         {
             if (CampaignShell.Paused) return;
+            CampaignField.ArtilleryFlashes(distantGuns);
             if (flashUntil > 0f && Time.time >= flashUntil) Flash(false);
             Advance(intro || move == Move.Death ? Time.unscaledDeltaTime : Time.deltaTime);
         }
@@ -239,6 +275,7 @@ namespace EpochOfWar.Combat
         void Advance(float dt)
         {
             if (dt <= 0f) return;
+            if (sparkAge >= 0) sparkAge += dt;
             if (rock && debrisAge >= 0)
             {
                 debrisAge += dt;
@@ -283,6 +320,9 @@ namespace EpochOfWar.Combat
                         Enter(Move.Walk);
                     break;
                 case Move.Guard:
+                    if (age >= duration) Enter(Move.Windup, rules.windupSeconds);
+                    break;
+                case Move.Windup:
                     if (age >= duration) Enter(Move.Dash, rules.windupSeconds);
                     break;
                 case Move.Dash:
@@ -370,7 +410,12 @@ namespace EpochOfWar.Combat
             if (Mathf.Approximately(side, 0f)) side = -payload.Direction.x;
             bool frontal = IsGuarding && side * facing >= 0f;
             if (frontal && !payload.GuardBreak)
+            {
+                sparkAge = 0;
+                Flash(true, true);
+                DrawPose();
                 return new DamageResult(false, true, false, false, false, 0);
+            }
 
             CurrentHp -= damage;
             Flash(true);

@@ -25,6 +25,7 @@ namespace EpochOfWar.Editor
         const string LitMatPath = "Assets/Materials/MAT_QuantizedLitSprite.mat";
         const string UnlitMatPath = "Assets/Materials/MAT_PixelUnlit.mat";
         const string MirrorWaterMatPath = "Assets/Materials/MAT_KingdomMirrorWater.mat";
+        const float WaterY = -2.9f;
         const int GroundLayer = 10;
         const int DeckLayer = 11;
         const int EnemyLayer = 9;
@@ -95,14 +96,15 @@ namespace EpochOfWar.Editor
                     Object.DestroyImmediate(collider);
             }
 
-            if (globalLight != null)
-            {
-                globalLight.gameObject.name = "GlobalLight2D_FerryDusk";
-                globalLight.lightType = Light2D.LightType.Global;
-                globalLight.color = new Color(1f, 0.84f, 0.68f, 1f);
-                globalLight.intensity = 0.95f;
-                EditorUtility.SetDirty(globalLight);
-            }
+            if (!globalLight) globalLight = new GameObject().AddComponent<Light2D>();
+            foreach (var other in Object.FindObjectsOfType<Light2D>(true))
+                if (other != globalLight && other.lightType == Light2D.LightType.Global)
+                    Object.DestroyImmediate(other);
+            globalLight.gameObject.name = "GlobalLight2D_FerryDusk";
+            globalLight.lightType = Light2D.LightType.Global;
+            globalLight.color = new Color(1f, 0.84f, 0.68f, 1f);
+            globalLight.intensity = 0.95f;
+            EditorUtility.SetDirty(globalLight);
 
             heroGo.transform.position = new Vector3(2f, 0.08f, 0f);
 
@@ -174,8 +176,8 @@ namespace EpochOfWar.Editor
             Transform skyRoot = Place(environment, "Sky_FerryDusk");
             Transform bg3Root = Place(environment, "BG3_Ferry_AegeanCliffs");
             Transform bg2Root = Place(environment, "BG2_Ferry_HarborColonnade");
-            Place(environment, "KingdomMirrorWaterSurface_Aegean", 0f, -1.8f);
-            Place(environment, "AegeanMirrorWater", 0f, -1.8f);
+            Place(environment, "KingdomMirrorWaterSurface_Aegean", 0f, WaterY);
+            Place(environment, "AegeanMirrorWater", 0f, WaterY);
 
             Sprite skySprite = First("BG_Sky_FerryDusk");
             Sprite bg3Sprite = First("BG3_Ferry_AegeanCliffs");
@@ -185,7 +187,7 @@ namespace EpochOfWar.Editor
 
             float skyWidth = skySprite.bounds.size.x;
             float skyHeight = skySprite.bounds.size.y;
-            float skyCenterY = -3f + skyHeight * 0.5f;
+            float skyCenterY = WaterY + skyHeight * 0.5f;
             int skyIndex = 0;
             for (float cx = -40f; cx <= 200.5f; cx += skyWidth)
                 AddRenderer(Place(skyRoot, "SkyTile_" + (skyIndex++), cx, skyCenterY), skySprite, unlit, "Sky", -20);
@@ -193,24 +195,19 @@ namespace EpochOfWar.Editor
             float bg3Width = bg3Sprite.bounds.size.x;
             int bg3Index = 0;
             for (float cx = -40f; cx <= 200.5f; cx += bg3Width)
-                AddRenderer(Place(bg3Root, "BG3Tile_" + (bg3Index++), cx, -2.6f), bg3Sprite, lit, "BG3", 0);
+                AddRenderer(Place(bg3Root, "BG3Tile_" + (bg3Index++), cx, WaterY), bg3Sprite, lit, "BG3", 0);
 
             float bg2Width = bg2Sprite.bounds.size.x;
             int bg2Index = 0;
             for (float cx = -40f; cx <= 200.5f; cx += bg2Width)
-                AddRenderer(Place(bg2Root, "BG2Tile_" + (bg2Index++), cx, -2.5f), bg2Sprite, lit, "BG2", 0);
+                AddRenderer(Place(bg2Root, "BG2Tile_" + (bg2Index++), cx, WaterY), bg2Sprite, lit, "BG2", 0);
 
-            // Dark unlit deep-harbor horizon shadow backing behind dock gaps so no bright peach sky sliver leaks above the waterline
-            Sprite quayShadowTile = First("TILE_Ferry_StoneQuay");
-            if (quayShadowTile != null)
-            {
-                Transform horizonBack = Place(environment, "HarborWaterlineShadow", 76f, 0.2f);
-                var hsr = AddRenderer(horizonBack, quayShadowTile, unlit, "BG2", 5);
-                hsr.drawMode = SpriteDrawMode.Tiled;
-                hsr.size = new Vector2(260f, 3.6f);
-                hsr.color = new Color(0.09f, 0.07f, 0.12f, 1f);
-                horizonBack.localScale = Vector3.one;
-            }
+            var clouds = Place(skyRoot, "AegeanClouds");
+            var cloud = First("BG_Clouds_Drifting_Seamless");
+            var drift = clouds.gameObject.AddComponent<DriftingCloudLayer>();
+            drift.tileWidthUnits = cloud.bounds.size.x;
+            for (float x = -40; x <= 200 + drift.tileWidthUnits; x += drift.tileWidthUnits)
+                AddRenderer(Place(clouds, "Clouds", x, 9f), cloud, unlit, "Sky", -10);
 
             // ---------- Ferry route root ----------
             var root = new GameObject("Ferry • training route").AddComponent<FerryDirector>();
@@ -220,13 +217,14 @@ namespace EpochOfWar.Editor
             // ---------- Terrain ----------
             Transform terrain = Place(world, "HarborTerrain");
             Sprite quaySprite = First("TILE_Ferry_StoneQuay");
+            Sprite archSprite = First("TILE_Ferry_ArchQuay");
             Sprite pierSprite = First("TILE_Ferry_TimberPier");
             Sprite pilingSprite = First("PROP_Ferry_PierPiling");
             Sprite bridgeSprite = First("PROP_Ferry_Drawbridge_Leaf");
-            if (quaySprite == null || pierSprite == null || pilingSprite == null || bridgeSprite == null)
+            if (archSprite == null || quaySprite == null || pierSprite == null || pilingSprite == null || bridgeSprite == null)
                 throw new InvalidOperationException("[Ferry] Missing V5 Ferry terrain sprites.");
 
-            void Quay(string name, float left, float right, float topY)
+            void Quay(string name, float left, float right, Sprite tile, float topY = 0f)
             {
                 float width = right - left;
                 Transform strip = Place(terrain, name, (left + right) * 0.5f, topY);
@@ -234,17 +232,16 @@ namespace EpochOfWar.Editor
                 var col = strip.gameObject.AddComponent<BoxCollider2D>();
                 col.size = new Vector2(width, 3f);
                 col.offset = new Vector2(0f, -1.5f);
-                SpriteRenderer sr = AddRenderer(strip, quaySprite, lit, "Play", 0);
+                SpriteRenderer sr = AddRenderer(strip, tile, lit, "Play", 0);
                 sr.drawMode = SpriteDrawMode.Tiled;
-                sr.size = new Vector2(width, quaySprite.bounds.size.y);
+                sr.size = new Vector2(width, topY - WaterY + .1f);
                 strip.localScale = Vector3.one;
             }
 
-            // Tiled vertical pilings stop flush at y=0 (stone quay top) with localScale=Vector3.one and zero protrusion below docks or waterline
-            void Piling(float x, float pierTopY)
+            void Piling(float x, float pierTopY, float bottom = 0f)
             {
-                float h = Mathf.Max(0.75f, pierTopY - 0.15f);
-                Transform piling = Place(terrain, "PROP_Ferry_PierPiling", x, 0f);
+                float h = Mathf.Max(0.75f, pierTopY - bottom - 0.15f);
+                Transform piling = Place(terrain, "PROP_Ferry_PierPiling", x, bottom);
                 var sr = AddRenderer(piling, pilingSprite, lit, "PlayBack", -2);
                 sr.drawMode = SpriteDrawMode.Tiled;
                 sr.size = new Vector2(pilingSprite.bounds.size.x, h);
@@ -289,10 +286,13 @@ namespace EpochOfWar.Editor
                 }
             }
 
-            Quay("Quay_WestApproach", -4f, 9f, 0f);
-            Quay("Quay_InnerHarbor", 10f, 64f, 0f);
-            Quay("Quay_EastApproach", 71f, 138f, 0f);
-            Quay("Quay_BeaconReach", 145f, 156f, 0f);
+            Quay("Quay_WestApproach", -4f, 9f, quaySprite);
+            Quay("Quay_InnerHarbor", 10f, 60f, archSprite);
+            Quay("WestAbutment", 60f, 64f, quaySprite);
+            Quay("WestLanding", 71f, 74f, quaySprite);
+            Quay("Quay_EastApproach", 74f, 134f, archSprite);
+            Quay("EastAbutment", 134f, 138f, quaySprite);
+            Quay("Quay_BeaconReach", 145f, 156f, quaySprite);
 
             Pier("Pier_LowDeck", 5.5f, 8.5f, 1.25f);
             Pier("Pier_HighDeck_West", 10.5f, 14f, 2.7f);
@@ -309,7 +309,10 @@ namespace EpochOfWar.Editor
                 col.offset = Vector2.zero;
                 col.enabled = true;
                 Transform art = Place(t, "PROP_Ferry_Drawbridge_Leaf", centerX, centerY);
-                art.localPosition = new Vector3(0f, -1.2f, 0f);
+                // The painted walking surface is seven pixels below the leaf's top.
+                art.localPosition = Vector3.up * (.3f + 7f / 16f - bridgeSprite.bounds.max.y);
+                foreach (float side in new[] { -1f, 1f })
+                    Piling(centerX + side * 2.6f, -.65f, WaterY - .1f);
                 art.localScale = Vector3.one;
                 AddRenderer(art, bridgeSprite, lit, "Play", 2);
                 return t.gameObject;
@@ -324,8 +327,9 @@ namespace EpochOfWar.Editor
             Sprite standardSprite = First("PROP_Ferry_HarborStandard");
             if (standardSprite != null)
             {
+                var banner = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedBanner.mat");
                 foreach (float sx in new[] { 2f, 21f, 46f, 72f, 94f, 112f, 146f })
-                    AddRenderer(Place(world, "HarborStandard", sx, 0f), standardSprite, lit, "PlayBack", -6);
+                    AddRenderer(Place(world, "HarborStandard", sx, 0f), standardSprite, banner, "PlayBack", -6);
             }
             else Debug.LogWarning("[Ferry] Missing PROP_Ferry_HarborStandard.");
 
@@ -371,15 +375,19 @@ namespace EpochOfWar.Editor
             GameObject beaconFlame = FlameLoop(world, "BeaconFlame", 149f, 3.95f, brazierFireFrames, unlit, "Play", 4);
             beaconFlame.SetActive(false);
             root.beaconFire = beaconFlame;
+            root.igniteFrames = Sheet("VFX_BrazierIgniteBurst_12f_Sheet");
+            root.ignition = AddRenderer(Place(world, "BeaconIgnition", 149f, 4f), root.igniteFrames[0], unlit, "PlayFront", 6);
+            root.ignition.enabled = false;
 
             // ---------- Animated herald courier (x = 4, y = 0) ----------
             Sprite[] courierIdle = Sheet("PROP_Ferry_Courier_Idle_12f_Sheet");
-            Sprite[] courierRun = Sheet("PROP_Ferry_Courier_Run_12f_Sheet");
+            Sprite[] courierRun = Sheet(artPaths.ContainsKey("PROP_Ferry_Courier_Walk_12f_Sheet")
+                ? "PROP_Ferry_Courier_Walk_12f_Sheet" : "PROP_Ferry_Courier_Run_12f_Sheet");
             if (courierIdle.Length == 0 || courierRun.Length == 0)
                 throw new InvalidOperationException("[Ferry] Missing courier animation sheets.");
             Transform courier = Place(world, "Courier", 4f, 0f);
             Transform courierArt = Place(courier, "CourierArt", 4f, 0f);
-            courierArt.localPosition = new Vector3(0f, 0.375f, 0f);
+            courierArt.localPosition = Vector3.up * (courierIdle[0].pivot.y / courierIdle[0].pixelsPerUnit);
             AddRenderer(courierArt, courierIdle[0], lit, "Play", 7);
             root.messenger = courier;
             root.courierIdleFrames = courierIdle;
@@ -469,20 +477,29 @@ namespace EpochOfWar.Editor
                 return target;
             }
 
-            // Straw training dummies (id 5, 6, 8, 11, 18, 30, 31)
+            // Straw training dummies and suspended target
             Dummy(5, 25f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(8, 39f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(11, 52f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(18, 77f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(30, 105f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(31, 109f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
-            Dummy(6, 29f, 2.65f, hangingTarget, null, 1.8f, 2.4f, -0.35f, -1.35f, "HangingTarget");
+            Dummy(6, 29f, 2.65f, hangingTarget, Sheet("PROP_Ferry_HangingTarget_Hit_8f_Sheet"), 1.8f, 2.4f, -0.35f, -1.35f, "HangingTarget");
             GallowsPost(29f, 3.85f);
             // Hanging cauldrons (grounded on timber gallows posts so they never float in empty air)
-            Dummy(13, 56f, 4f, hangingCauldron, null, 1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
-            GallowsPost(56f, 5.1f);
-            Dummy(28, 123f, 5f, hangingCauldron, null, 1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
-            GallowsPost(123f, 6.0f);
+            FerryTarget finalPot = null;
+            foreach (int id in new[] { 13, 28 })
+            {
+                float x = id == 13 ? 56f : 122f;
+                float y = id == 13 ? 4f : 5f;
+                var pot = Dummy(id, x, y, hangingCauldron, Sheet("PROP_Ferry_HangingCauldron_Drop_12f_Sheet"),
+                    1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
+                if (id == 28) finalPot = pot;
+                pot.snapFrames = Sheet("VFX_Ferry_RopeSnap_8f_Sheet");
+                pot.snap = AddRenderer(Place(pot.transform, "RopeSnap", x, y + 1f), pot.snapFrames[0], unlit, "PlayFront", 10);
+                pot.snap.enabled = false;
+                GallowsPost(x, y + 1.1f);
+            }
             // Rope posts grounded solidly on stone dock edges (never floating over water gaps)
             RopePost(16, 71.5f);
             RopePost(27, 145.6f);
@@ -490,7 +507,9 @@ namespace EpochOfWar.Editor
             Enemy(7, "ENM_E1_Sel_Spear", 34f, 0f, 1.4f, 2.7f, "PhalanxSpearman");
             Enemy(9, "ENM_E1_Sel_Shield", 43f, 0f, 1.4f, 3.0f, "TowerShield");
             Enemy(19, "ENM_E1_Sel_Spear", 89f, 0f, 1.4f, 2.7f, "PhalanxSpearman");
-            Enemy(24, "ENM_E1_Sel_Shield", 122f, 0f, 1.4f, 3.0f, "TowerShield");
+            var shield = Enemy(24, "ENM_E1_Sel_Shield", 122f, 0f, 1.4f, 3.0f, "TowerShield");
+            finalPot.splashVictim = shield;
+            finalPot.transform.Find("Art").GetComponent<SpriteRenderer>().sortingOrder = 10;
             Enemy(25, "ENM_E1_Sel_Archer", 127f, 2f, 1.2f, 2.6f, "FireArcher", true);
             Enemy(26, "ENM_E1_Sel_Spear", 135f, 0f, 1.5f, 2.9f, "ElitePhalanxSpearman");
 
@@ -507,12 +526,16 @@ namespace EpochOfWar.Editor
                     throw new InvalidOperationException("[Ferry] Missing Trireme archer crew / fire arrow sheets.");
 
                 Transform ship = Place(world, name, x, y);
+                var buoyancy = ship.gameObject.AddComponent<BuoyantWarShip>();
+                buoyancy.baseWaterY = y;
+                buoyancy.sailSpeed = 0;
+                buoyancy.phaseOffset = x;
                 Transform hull = Place(ship, "Hull", x, y);
                 hull.localPosition = Vector3.zero;
                 AddRenderer(hull, hullSprite, lit, "PlayBack", 2);
 
                 Transform crewNode = Place(ship, "TriremeArcherCrew", x, y);
-                crewNode.localPosition = Vector3.zero;
+                crewNode.localPosition = new Vector3(-.5f, -1.5625f);
                 SpriteRenderer crewSr = AddRenderer(crewNode, crewIdle[0], lit, "PlayBack", 5);
 
                 var muzzles = new List<Transform>();
@@ -543,8 +566,10 @@ namespace EpochOfWar.Editor
                 crewSo.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(crew);
             }
-            HarborWarship("HarborTrireme_West", 84f, -1.6f);
-            HarborWarship("HarborTrireme_East", 128f, -1.6f);
+            // Center pivot, oars extend half a unit below the surface.
+            float hullY = WaterY - First("PROP_Trireme_Galley").bounds.min.y - .5f;
+            HarborWarship("HarborTrireme_West", 86.5f, hullY);
+            HarborWarship("HarborTrireme_East", 116.5f, hullY);
 
             // ---------- Warm Aegean sunset URP 2D Lights ----------
             var fires = new List<Light2D>();
@@ -565,7 +590,16 @@ namespace EpochOfWar.Editor
 
             PointLight("SanctuaryPointLight", 60f, 2.2f, new Color(1f, 0.62f, 0.28f, 1f), 2.8f, 7.8f);
             PointLight("SupplyCampPointLight", 96f, 1.8f, new Color(1f, 0.60f, 0.26f, 1f), 2.4f, 6.8f);
-            PointLight("BeaconTowerPointLight", 149f, 3.4f, new Color(1f, 0.58f, 0.24f, 1f), 3.4f, 10f);
+            var beaconLight = PointLight("BeaconTowerPointLight", 149f, 4f, new Color(1f, 0.58f, 0.24f, 1f), 3.4f, 10f);
+            beaconLight.transform.SetParent(beaconFlame.transform, true);
+            var ember = First("FX_Pixel_Particle");
+            root.embers = new SpriteRenderer[64];
+            for (int i = 0; i < root.embers.Length; i++)
+            {
+                var bit = AddRenderer(Place(world, "HarborEmber", i * 2.5f, 0), ember, unlit, "PlayFront", 3);
+                bit.transform.localScale = Vector3.one * (.0625f / ember.bounds.size.x);
+                root.embers[i] = bit;
+            }
 
             Transform sunRim = Place(environment, "SunRimLight2D_AegeanSunset", 40f, 4f);
             var sunRimLight = sunRim.gameObject.AddComponent<Light2D>();
@@ -583,11 +617,11 @@ namespace EpochOfWar.Editor
 
             // ---------- Stage director: parallax, Aegean mirror water line, flickering lights ----------
             stageDirector.trackedCamera = cameraComp;
-            stageDirector.waterLineWorldY = -1.8f;
+            stageDirector.waterLineWorldY = WaterY;
             stageDirector.waterReflectionEnabled = true;
             stageDirector.pixelsPerUnit = 16;
             stageDirector.autoFireSalvos = false;
-            stageDirector.warShips = Array.Empty<BuoyantWarShip>();
+            stageDirector.warShips = world.GetComponentsInChildren<BuoyantWarShip>();
             stageDirector.godRayShafts = Array.Empty<SpriteRenderer>();
             stageDirector.enableCatapultSalvos = false;
             stageDirector.catapultAnchors = Array.Empty<Transform>();

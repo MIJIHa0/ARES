@@ -177,6 +177,45 @@ namespace EpochOfWar.Tests.EditMode
             finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
         }
 
+        [Test]
+        public void FireshipCanRetryUntilImpactAndBreachSurvivesRespawn()
+        {
+            var setup = EditorSceneManager.GetSceneManagerSetup();
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Era3_GoldenHorn.unity", OpenSceneMode.Single);
+            try
+            {
+                var siege = Components<SiegeProgress>(scene).Single();
+                var gate = siege.barricade;
+                var latch = siege.mooringLock;
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                void Tick(float dt) => typeof(SiegeProgress).GetMethod("AdvanceFireship", flags)
+                    .Invoke(siege, new object[] { dt });
+                void Restore() => typeof(SiegeProgress).GetMethod("RestoreFireship", flags).Invoke(siege, null);
+
+                Assert.AreEqual("FireshipBarricade", gate.name);
+                Assert.AreEqual(LayerMask.NameToLayer("Ground"), gate.gameObject.layer);
+                Assert.IsTrue(gate.isActiveAndEnabled && !gate.isTrigger && siege.ship.enabled);
+                Assert.IsTrue(latch.IsShootableActive);
+                Assert.IsTrue(latch.TriggerMechanism(MechanismTriggerKind.HeavyMelee, Vector2.zero, Vector2.right, null));
+                Tick(.8f);
+                Assert.Greater(siege.ship.transform.position.x, siege.mooring.x);
+                Assert.IsTrue(gate.gameObject.activeSelf);
+                Assert.IsFalse(latch.IsShootableActive);
+                Restore();
+                Assert.AreEqual(siege.mooring, siege.ship.transform.position);
+                Assert.IsTrue(latch.OnShotByHeroArrow(Vector2.zero, Vector2.right, null));
+                Tick(2f);
+                Assert.IsFalse(gate.gameObject.activeSelf || siege.ship.enabled);
+                Assert.IsTrue(siege.blast.enabled);
+                Tick(1f);
+                Assert.IsFalse(siege.blast.enabled);
+                Restore();
+                Assert.IsFalse(gate.gameObject.activeSelf || latch.IsShootableActive);
+                Assert.IsTrue(Components<HarborShuttle>(scene).Single().isActiveAndEnabled);
+            }
+            finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
+        }
+
         [TestCase("Era3_TheodosianWalls", "StageTheodosian_V2")]
         [TestCase("Era3_GoldenHorn", "StageGoldenHorn_V2")]
         public void FieldMechanismsUseNativeScaleAndCompleteArtSet(string stage, string folder)

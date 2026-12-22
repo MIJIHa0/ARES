@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using EpochOfWar.Combat;
 using EpochOfWar.Core;
@@ -11,6 +12,90 @@ namespace EpochOfWar.Tests.EditMode
 {
     public sealed class OverhaulPhase1FoundationTests
     {
+        private static void WithCampaign(System.Action<RunStateService> check)
+        {
+            string path = Path.Combine(Path.GetTempPath(), System.Guid.NewGuid() + ".json");
+            try
+            {
+                var run = new RunStateService(GameDataLoader.LoadAll(), path);
+                run.StartNewCampaign(512);
+                check(run);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void OwnedFamiliesEvolveForFreeAndFollowBothEquippedSlots(int melee)
+        {
+            WithCampaign(run =>
+            {
+                string[][] forms =
+                {
+                    new[] { "wep_e1_gladius", "wep_e1_pilum", "wep_e1_bronze_axe", "wep_e1_recurve_bow" },
+                    new[] { "wep_e2_longsword", "wep_e2_halberd", "wep_e2_warhammer", "wep_e2_arbalest" },
+                    new[] { "wep_e3_kilij", "wep_e3_partisan", "wep_e3_zweihander", "wep_e3_arquebus" },
+                    new[] { "wep_e4_cavalry_saber", "wep_e4_bayonet_musket", "wep_e3_zweihander", "wep_e4_flintlock_pistol" }
+                };
+                int[] levels = { 2, 3, 2, 3 };
+                run.State.gold = run.Data.GetWeapon(forms[0][2]).priceGold;
+                Assert.True(run.TryBuyWeapon(forms[0][2]));
+                for (int i = 0; i < levels.Length; i++)
+                    for (int j = 0; j < levels[i]; j++)
+                        Assert.True(run.TryUpgradeWeapon(forms[0][i], freeUpgrade: true));
+                Assert.True(run.EquipWeapon(forms[0][melee]));
+
+                foreach (string[] era in forms)
+                {
+                    if (era != forms[0]) Assert.True(run.AdvanceToNextEra());
+                    Assert.AreEqual(0, run.State.gold);
+                    Assert.AreEqual(era[melee], run.State.equippedMeleeWeaponId);
+                    Assert.AreEqual(era[3], run.State.equippedRangedWeaponId);
+                    for (int i = 0; i < era.Length; i++)
+                    {
+                        Assert.AreEqual(1, run.State.ownedWeaponIds.Count(id => id == era[i]), era[i]);
+                        Assert.AreEqual(levels[i], run.GetWeaponUpgradeLevel(era[i]), era[i]);
+                    }
+                }
+                Assert.True(run.TryUpgradeWeapon(forms[3][melee], freeUpgrade: true));
+                Assert.True(run.TryLoad());
+                Assert.AreEqual(levels[melee] + 1, run.GetWeaponUpgradeLevel(forms[3][melee]));
+            });
+        }
+
+        [Test]
+        public void LockedFamiliesAndBonusGunsStillCostGold()
+        {
+            WithCampaign(run =>
+            {
+                void Buy(string id)
+                {
+                    Assert.False(run.OwnsWeapon(id), id);
+                    run.State.gold = run.Data.GetWeapon(id).priceGold;
+                    Assert.Positive(run.State.gold);
+                    Assert.True(run.TryBuyWeapon(id));
+                    Assert.AreEqual(0, run.State.gold);
+                }
+
+                run.State.ownedWeaponIds = new[] { "wep_e1_gladius", "wep_e1_recurve_bow" };
+                Assert.True(run.EquipWeapon("wep_e1_gladius"));
+                Assert.True(run.AdvanceToNextEra());
+                Buy("wep_e2_halberd");
+                Assert.False(run.OwnsWeapon("wep_e2_warhammer"));
+                Assert.True(run.AdvanceToNextEra());
+                Assert.True(run.OwnsWeapon("wep_e3_partisan"));
+                Buy("wep_e3_zweihander");
+                Buy("wep_e3_handcannon");
+                Assert.True(run.TryUpgradeWeapon("wep_e3_handcannon", freeUpgrade: true));
+                Assert.True(run.AdvanceToNextEra());
+                Assert.AreEqual("wep_e3_handcannon", run.State.equippedRangedWeaponId);
+                Assert.True(run.OwnsWeapon("wep_e4_flintlock_pistol"));
+                Assert.AreEqual(0, run.GetWeaponUpgradeLevel("wep_e4_flintlock_pistol"));
+                Buy("wep_e4_blunderbuss");
+            });
+        }
+
         [TestCase("VFX_StRomanus_FallingRock_12f_Sheet.png", 3, 64, 96, .5f, .1f)]
         [TestCase("PROP_IronBridge_Drawbridge_Falling_12f_Sheet.png", 3, 112, 112, .12f, .25f)]
         [TestCase("PROP_IronBridge_ExitBeacon_Lit_8f_Sheet.png", 2, 48, 64, .5f, 0f)]
@@ -97,7 +182,7 @@ namespace EpochOfWar.Tests.EditMode
                 GameDataLoader.PreviewInTests = preview;
                 var data = GameDataLoader.LoadAll();
                 var trial = JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
-                Assert.AreEqual(5, trial.era4Enemies.Length);
+                Assert.AreEqual(8, trial.era4Enemies.Length);
                 var roster = data.Enemies.enemies.Concat(data.Trial?.era4Enemies ?? System.Array.Empty<EnemyData>());
                 foreach (var source in trial.era4Enemies)
                 {

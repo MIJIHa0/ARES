@@ -139,24 +139,35 @@ Shader "EpochOfWar/2D/KingdomMirrorWater"
                 // Snap horizontal distortion strictly to virtual pixel increments (Zero Mixels)
                 float totalOffsetPx = floor(ripplePx + shockOffsetPx + 0.5);
                 float reflX = clamp(snapUV.x + totalOffsetPx / res.x, 0.5 / res.x, 1.0 - 0.5 / res.x);
-                float reflY = clamp(_WaterLineUV + depthUV * _ReflectionScale, 0.5 / res.y, 1.0 - 0.5 / res.y);
+                // Measure coverage before clamping so the top row cannot stretch down the mirror.
+                float reflY = _WaterLineUV + depthUV * _ReflectionScale;
+                float rowsLeft = (1.0 - reflY) * res.y - 0.5;
+                float coverage = smoothstep(0.0, 8.0, rowsLeft) * (1.0 - smoothstep(0.80, 1.0, depthNorm));
+                reflY = clamp(reflY, 0.5 / res.y, 1.0 - 0.5 / res.y);
                 float2 reflUV = (floor(float2(reflX, reflY) * res) + 0.5) / res;
 
-                half3 reflCol = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, reflUV).rgb;
+                half4 source = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, reflUV);
+                half3 reflCol = source.rgb;
+                // Transparent gaps and nearly black apron pixels should show the water tint.
+                half peak = max(reflCol.r, max(reflCol.g, reflCol.b));
+                coverage *= saturate(source.a) * smoothstep(0.0h, 0.04h, peak);
 
                 // Extend warm reflected sources down the same pixel-stepped columns.
                 float2 fireStep = float2(0.0, 6.0 / res.y);
-                half3 fireNear = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, saturate(reflUV + fireStep)).rgb;
-                half3 fireFar = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, saturate(reflUV + fireStep * 2.0)).rgb;
+                float2 lastCenter = 1.0 - 0.5 / res;
+                half3 fireNear = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, min(lastCenter, reflUV + fireStep)).rgb
+                    * smoothstep(6.0, 9.0, rowsLeft);
+                half3 fireFar = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, min(lastCenter, reflUV + fireStep * 2.0)).rgb
+                    * smoothstep(12.0, 15.0, rowsLeft);
                 half3 fireStreak = max(reflCol * WarmLight(reflCol),
                     max(fireNear * WarmLight(fireNear) * 0.82h, fireFar * WarmLight(fireFar) * 0.58h));
                 float shimmer = 0.75 + 0.25 * sin(rowBand * 0.54 - t * 2.1);
                 fireStreak *= _FireShimmerStrength * shimmer * (1.0 - depthNorm * 0.72);
 
                 half3 waterTint = lerp(_WaterShallowColor.rgb, _WaterDeepColor.rgb, pow(depthNorm, 0.78));
-                float reflFade = _ReflectionStrength * lerp(0.88, 0.34, depthNorm);
+                float reflFade = coverage * _ReflectionStrength * lerp(0.88, 0.34, depthNorm);
                 half3 waterRgb = lerp(waterTint, reflCol * lerp(half3(0.82h, 0.76h, 0.88h), waterTint * 1.95h, depthNorm), reflFade);
-                waterRgb += fireStreak;
+                waterRgb += fireStreak * coverage;
 
                 // Broad continuous twilight ribbons, softened toward the far depths.
                 float sheen = 0.5 + 0.5 * sin(worldX * 0.14 - t * 0.45 + sin(rowBand * 0.35));
@@ -167,16 +178,11 @@ Shader "EpochOfWar/2D/KingdomMirrorWater"
                 half3 rippleCrestCol = lerp(half3(0.72h, 0.78h, 0.84h), half3(0.87h, 0.78h, 0.68h), WarmLight(reflCol));
                 waterRgb = lerp(waterRgb, rippleCrestCol, shockFoam);
 
-                // Soft contact shadow below the wet stones, fading over seven virtual pixels.
-                waterRgb *= lerp(0.52, 1.0, smoothstep(0.0, 7.0, depthPx));
-
-                if (waterPx.y <= 3.0)
-                {
-                    float tide = 0.5 + 0.5 * sin(worldX * 0.46 + t * 1.35);
-                    float lapDepth = 2.4 + 0.45 * sin(worldX * 0.31 - t * 0.85);
-                    float lap = 1.0 - smoothstep(0.0, 1.15, abs(depthPx - lapDepth));
-                    waterRgb = lerp(waterRgb, _ShoreFoamColor.rgb, lap * lerp(0.045, 0.17, tide));
-                }
+                // Feather the first two rows against the bank, even under unlit arches.
+                float shore = 1.0 - smoothstep(0.0, 2.0, depthPx);
+                float tide = 0.5 + 0.5 * sin(worldX * 0.46 + t * 1.35);
+                half3 wetEdge = lerp(waterTint, _ShoreFoamColor.rgb, lerp(0.045, 0.17, tide));
+                waterRgb = lerp(waterRgb, wetEdge, shore);
 
                 // Opaque bank, hull, rigging and crew always cover every water effect.
                 waterRgb = lerp(waterRgb, baseCol.rgb, saturate(baseCol.a));

@@ -1,6 +1,7 @@
 using EpochOfWar.Core;
 using EpochOfWar.Player;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace EpochOfWar.Combat
 {
@@ -10,6 +11,8 @@ namespace EpochOfWar.Combat
         enum Move { Idle, Walk, SingleFlagOrder, DoubleFlagOrder, Windup, SaberCharge, Stagger, Death }
 
         public HeroVitalsAndFervor hero;
+        public Light2D storm;
+        public Light2D[] batteries;
         public CampaignSwitch flag;
         public Transform[] earthworks;
         public Transform woodenCart;
@@ -353,6 +356,8 @@ namespace EpochOfWar.Combat
         void Update()
         {
             if (CampaignShell.Paused) return;
+            CampaignField.Lightning(storm, .82f);
+            CampaignField.ArtilleryFlashes(batteries);
             if (flashUntil > 0f && Time.time >= flashUntil) Flash(false);
             Advance(intro ? Time.unscaledDeltaTime : Time.deltaTime);
         }

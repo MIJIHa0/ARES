@@ -761,15 +761,7 @@ namespace EpochOfWar.Editor
                 Box(Place(terrain, "Western Boundary", 0.5f, 5f), GroundLayer, new Vector2(0.5f, 13f));
                 Place(root, Stage.bottomBandType, 0f, Stage.waterLineWorldY);
 
-                // Seal narrow wet shoreline shadow seam right above the -3.50u Loire river mirror line (exact 56px bridge height!)
                 Sprite px = AssetDatabase.LoadAssetAtPath<Sprite>(PixelArt);
-                if (px)
-                {
-                    Transform shore = Place(terrain, "LoireShoreShadowBacking", 140f, -3.44f);
-                    var sr = Renderer(shore, px, Unlit, "PlayBack", -1);
-                    sr.color = new Color32(18, 22, 32, 255);
-                    shore.localScale = new Vector3(600f / px.bounds.size.x, 0.16f / px.bounds.size.y, 1f);
-                }
 
                 // === SCREEN 1 (0..40): West Bridgehead, Ares Shrine #1 & Pushable Battering Ram ===
                 Transform s1 = screens[0];

@@ -15,7 +15,9 @@ namespace EpochOfWar.Combat
         public GameObject west,east,beaconFire,statueFire;
         public SpriteRenderer beaconRenderer;
         public Sprite beaconOffSprite;
-        public Sprite[] beaconLitFrames;
+        public Sprite[] beaconLitFrames, igniteFrames;
+        public SpriteRenderer ignition;
+        public SpriteRenderer[] embers;
         public Sprite[] courierIdleFrames;
         public Sprite[] courierRunFrames;
         bool drilling;
@@ -205,8 +207,9 @@ namespace EpochOfWar.Combat
             hero.ApplySaveData(new CheckpointSaveData{heroMaxHp=100,heroHp=hp,heroArrows=ammo,gold=gold});
             hero.Fervor.SetPoints(energy);
         }
-        void SetBeacon(bool on)
+        void SetBeacon(bool on, bool burst = false)
         {
+            if (ignition) ignition.enabled = on && burst;
             beaconOn=on;
             beaconTime=0f;
             if (beaconFire) beaconFire.SetActive(on);
@@ -222,9 +225,30 @@ namespace EpochOfWar.Combat
         {
             if (!beaconOn || beaconRenderer==null || beaconLitFrames==null || beaconLitFrames.Length==0) return;
             beaconTime+=dt;
+            if (ignition && ignition.enabled)
+            {
+                int index = (int)(beaconTime * 16f);
+                if (index < igniteFrames.Length) ignition.sprite = igniteFrames[index];
+                else ignition.enabled = false;
+            }
             int frame=Mathf.FloorToInt(beaconTime*12f)%beaconLitFrames.Length;
             if (beaconLitFrames[frame]!=null) beaconRenderer.sprite=beaconLitFrames[frame];
         }
+        // Follow each deck to its edge, even when the hero advances several lessons in one leap.
+        static readonly float[] CourierStops = { 6f, 7f, 12f, 17f, 22f };
+        public static Vector3 CourierPosition(float x)
+        {
+            float Hop(float left, float right, float from, float to, float lift)
+            {
+                float t = Mathf.InverseLerp(left, right, x);
+                return Mathf.Lerp(from, to, t) + 4f * lift * t * (1f - t);
+            }
+            float groundY = x < 5.5f ? Hop(4.25f, 5.5f, 0, 1.25f, .42f)
+                : x < 10.5f ? Hop(8.25f, 10.5f, 1.25f, 2.7f, .65f)
+                : Hop(20f, 22f, 2.7f, 0, .8f);
+            return new Vector3(x, groundY);
+        }
+
         void PlayCourier(Sprite[] frames, float fps)
         {
             if (courierRenderer==null) return;
@@ -239,9 +263,12 @@ namespace EpochOfWar.Combat
         void Begin()
         {
             p??=new FerryProgress();
+            foreach (var target in targets) target.gameObject.SetActive(false);
             SetPage(Page.Play);
             if (!GameDataLoader.BalancePreview) hero.MaxHp=100;
             Place(Spawn[Step],Step==2?1.34f:Step==3?2.8f:.08f);
+            if (Step < CourierStops.Length)
+                messenger.position = CourierPosition(Step == 0 ? 4f : CourierStops[Step - 1]);
             startArrows=hero.MaxArrows;
             west.SetActive(p.rope);
             if (statueFire) statueFire.SetActive(p.lit);
@@ -263,7 +290,8 @@ namespace EpochOfWar.Combat
                     t.id==16 && (Step>=13 && Step<=16 && !p.rope || p.rope && Step>=16) ||
                     t.id==27 && Step==22 ||
                     t.id>=24 && t.id<=28 && Step==22;
-                t.gameObject.SetActive(active);
+                if (active) t.gameObject.SetActive(true);
+                else t.Retire();
                 if (active && t.id==16 && p.rope) t.Cut();
             }
             messenger.gameObject.SetActive(Step<5);
@@ -338,7 +366,7 @@ namespace EpochOfWar.Combat
                 CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
                 p.Save();
             }
-            else if (id==28 && Step==22) T(24).Kill();
+            else if (id==28 && Step==22) return true;
             else return false;
             return true;
         }
@@ -407,9 +435,8 @@ namespace EpochOfWar.Combat
             bool use=k!=null && k.fKey.wasPressedThisFrame;
             if (Step<=4 && messenger!=null)
             {
-                var dest=new Vector3(new[]{6f,7f,12f,17f,20f}[Step],new[]{1.25f,1.25f,2.7f,0f,0f}[Step]);
                 Vector3 before=messenger.position;
-                messenger.position=Vector3.MoveTowards(before,dest,5*Time.deltaTime);
+                messenger.position=CourierPosition(Mathf.MoveTowards(before.x, CourierStops[Step], 5f * Time.deltaTime));
                 bool moving=(messenger.position-before).sqrMagnitude>0.0000001f;
                 if (moving)
                 {
@@ -422,7 +449,7 @@ namespace EpochOfWar.Combat
                 }
                 if (moving!=courierWasMoving) { courierWasMoving=moving; courierTimer=0f; }
                 courierTimer+=Time.deltaTime;
-                PlayCourier(moving?courierRunFrames:courierIdleFrames,moving?13f:8f);
+                PlayCourier(moving?courierRunFrames:courierIdleFrames,moving?10f:8f);
             }
             if (Step>=11 && Step<=17 || Step==22)
             {
@@ -452,7 +479,7 @@ namespace EpochOfWar.Combat
                 case 17: if (X>71 && move.IsGrounded) Advance(); break;
                 case 18: if (healing && hero.CurrentHp>60) Advance(); break;
                 case 19:
-                    if (hero.Fervor.Points>=25) T(18).gameObject.SetActive(false);
+                    if (hero.Fervor.Points>=25) T(18).Retire();
                     break;
                 case 20:
                     if (X<=93 && (training.State.activeItems[0]==null || training.State.activeItems[0].charges<1 ||
@@ -480,7 +507,7 @@ namespace EpochOfWar.Combat
                 case 22:
                     if (use && p.Ignite(Guards,!T(26).IsAlive,east.activeSelf && bridgeDelay<=0,Mathf.Abs(X-149)<2 && move.IsGrounded))
                     {
-                        SetBeacon(true); p.Save(); signal=1.8f; move.MovementLocked=true;
+                        SetBeacon(true, true); p.Save(); signal=1.8f; move.MovementLocked=true;
                         CombatEventBus.RaiseCombatSound(CombatSound.BrazierIgnite);
                     }
                     break;
@@ -530,6 +557,13 @@ namespace EpochOfWar.Combat
                 Time.timeScale=0f;
             }
             AnimateBeacon(Time.deltaTime);
+            if (embers != null)
+                for (int i = 0; i < embers.Length; i++)
+                {
+                    float t = Mathf.Repeat(Time.time * (.12f + .02f * (i % 4)) + i * .618f, 1f);
+                    embers[i].transform.position = new Vector3(i * 2.5f + t * 3f + Mathf.Sin(i + t * 6), .5f + t * 6);
+                    embers[i].color = new Color(1f, .56f, .18f, .8f * Mathf.Sin(t * Mathf.PI));
+                }
             UpdateOverlay();
             if (page!=Page.Play || p==null) return;
             ClampHeroX();

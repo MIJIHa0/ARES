@@ -108,6 +108,11 @@ namespace EpochOfWar.Editor
                 .ToArray();
             for (int i = 1; i < globals.Length; i++)
                 Object.DestroyImmediate(globals[i].gameObject);
+            // Upgrade also runs directly on previously built harbor scenes.
+            if (port)
+                foreach (var old in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true))
+                             .Where(t => t.name == "HarborShadowBacking").ToArray())
+                    Object.DestroyImmediate(old.gameObject);
             var siege = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<SiegeProgress>(true)).Single();
             var root = siege.transform;
             const string group = "Era3 V2 effects";
@@ -137,6 +142,7 @@ namespace EpochOfWar.Editor
 
             foreach (var latch in siege.GetComponentsInChildren<SiegeLock>(true))
             {
+                if (latch.fireship) continue;
                 var r = latch.GetComponent<SpriteRenderer>();
                 r.sharedMaterial = Lit;
                 float x = latch.transform.position.x;
@@ -145,9 +151,13 @@ namespace EpochOfWar.Editor
                     r.sprite = WallProp("Counterweight_Hanging");
                     latch.open = WallProp("Counterweight_Dropped");
                     latch.releasedOffset = Vector3.down * 1.4f;
-                    latch.transform.position = new Vector3(x, 3.4f);
-                    // Anchor counterweight pulley visually to wall beam
-                    Place(visuals, WallProp("StoneCoverBlock"), x, 4.6f, -3).color = new Color(0.66f, 0.58f, 0.55f);
+                    latch.transform.position = new Vector3(x, 1.8f);
+                    // Anchor counterweight pulley visually onto grounded siege crane beam
+                    var craneRig = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Era3/StageStRomanus/PROP_StRomanus_Counterweight_Rig.png");
+                    if (craneRig != null)
+                        Place(visuals, craneRig, x, 0f, -3);
+                    else
+                        Place(visuals, WallProp("StoneCoverBlock"), x, 4.6f, -3).color = new Color(0.66f, 0.58f, 0.55f);
                 }
                 else
                 {
@@ -215,12 +225,61 @@ namespace EpochOfWar.Editor
                 }
         }
 
+        static void BuildFireship(SiegeProgress siege, Transform parent, Sprite chain)
+        {
+            float water = Object.FindObjectOfType<EpochOfWar.Rendering.BattlefieldStageDirector>().waterLineWorldY;
+            const float gateX = 122f;
+            siege.mooring = new Vector3(102f, water - .125f);
+            siege.ship.transform.position = siege.mooring;
+            siege.ship.enabled = true;
+            siege.ship.sortingOrder = 6;
+            siege.sight.sortingOrder = 7;
+            siege.sight.transform.position = new Vector3(110f, water + 1f);
+
+            var winch = Place(parent, PortProp("DockHookBollard_Intact"), 105f, 0, 6);
+            winch.name = "FireshipMooringLock";
+            var trigger = winch.gameObject.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = winch.sprite.bounds.center;
+            trigger.size = winch.sprite.bounds.size;
+            siege.mooringLock = winch.gameObject.AddComponent<SiegeLock>();
+            siege.mooringLock.fireship = siege;
+            siege.mooringLock.open = PortProp("DockHookBollard_Cut");
+            var light = winch.gameObject.AddComponent<Light2D>();
+            light.lightType = Light2D.LightType.Point;
+            light.color = new Color(1f, .48f, .12f);
+            light.pointLightOuterRadius = 4;
+            var settings = new SerializedObject(light);
+            var layers = settings.FindProperty("m_ApplyToSortingLayers");
+            layers.arraySize = 1;
+            layers.GetArrayElementAtIndex(0).intValue = SortingLayer.NameToID("Play");
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            siege.mooringLock.lantern = light;
+
+            var timber = Load<Sprite>("Assets/Art/Era1/StageAlesia/PROP_Alesia_Palisade_Wall.png");
+            var gate = Place(parent, timber, gateX, 0, 8);
+            gate.name = "FireshipBarricade";
+            gate.gameObject.layer = LayerMask.NameToLayer("Ground");
+            siege.barricade = gate.gameObject.AddComponent<BoxCollider2D>();
+            siege.barricade.size = timber.bounds.size;
+            siege.barricade.offset = timber.bounds.center;
+            Place(gate.transform, timber, 0, water, 8);
+            foreach (float y in new[] { -1f, 1.5f })
+                Place(gate.transform, chain, 0, y, 9).transform.localRotation = Quaternion.Euler(0, 0, 90);
+            siege.blastFrames = AssetDatabase.LoadAllAssetsAtPath(
+                "Assets/Art/Era2/StageOrleans/VFX_OrleansV2_PowderBlast_12f_Sheet.png")
+                .OfType<Sprite>().OrderBy(s => s.name, StringComparer.Ordinal).ToArray();
+            if (siege.blastFrames.Length != 12) throw new InvalidDataException("Incomplete fireship blast");
+            siege.blast = Cue(parent, siege.blastFrames[0], gateX, -.8f);
+        }
+
         static void HarborArt(SiegeProgress siege, Transform parent)
         {
             var shuttle = siege.GetComponentInChildren<HarborShuttle>(true);
             foreach (var old in shuttle.GetComponentsInChildren<SpriteRenderer>(true))
                 Object.DestroyImmediate(old.gameObject);
             var chain = Single("StageGoldenHorn/PROP_Horn_Drawbridge_Chain");
+            BuildFireship(siege, parent, chain);
             // Two six-unit hulls share a two-unit overlap under the ten-unit riding surface.
             foreach (int side in new[] { -1, 1 })
             {

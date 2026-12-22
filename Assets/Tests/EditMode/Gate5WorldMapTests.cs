@@ -381,19 +381,21 @@ namespace EpochOfWar.Tests.EditMode
             Assert.IsTrue(run.TryUpgradeWeapon("wep_e1_recurve_bow"));
             Assert.IsTrue(run.TryUpgradeWeapon("wep_e1_recurve_bow"));
 
-            // Advance into Era 2 -> granted Knight Bastard Sword (OneHand) automatically inherits Gladius +2!
+            int goldBefore = run.State.gold;
             Assert.IsTrue(run.AdvanceToNextEra());
             Assert.AreEqual(2, run.GetWeaponUpgradeLevel("wep_e2_longsword"));
 
-            // Unlocking Era 2 Polearm / Heavy / Ranged automatically inherits Pilum +3 / Labrys +1 / Bow +2!
+            Assert.AreEqual(goldBefore, run.State.gold);
+            Assert.AreEqual("wep_e2_warhammer", run.State.equippedMeleeWeaponId);
+            Assert.AreEqual("wep_e2_arbalest", run.State.equippedRangedWeaponId);
             Assert.AreEqual(3, run.GetInheritedFamilyUpgradeLevel("wep_e2_halberd"));
-            Assert.IsTrue(run.TryBuyWeapon("wep_e2_halberd"));
+            Assert.IsTrue(run.OwnsWeapon("wep_e2_halberd"));
             Assert.AreEqual(3, run.GetWeaponUpgradeLevel("wep_e2_halberd"));
 
-            Assert.IsTrue(run.TryBuyWeapon("wep_e2_warhammer"));
+            Assert.IsTrue(run.OwnsWeapon("wep_e2_warhammer"));
             Assert.AreEqual(1, run.GetWeaponUpgradeLevel("wep_e2_warhammer"));
 
-            Assert.IsTrue(run.TryBuyWeapon("wep_e2_arbalest"));
+            Assert.IsTrue(run.OwnsWeapon("wep_e2_arbalest"));
             Assert.AreEqual(2, run.GetWeaponUpgradeLevel("wep_e2_arbalest"));
 
             // Verify Scorched Iron Laurel no longer references non-existent Parry

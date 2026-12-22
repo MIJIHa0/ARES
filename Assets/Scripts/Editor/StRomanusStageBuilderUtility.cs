@@ -64,11 +64,15 @@ namespace EpochOfWar.Editor
                 .ToArray();
             for (int i = 1; i < globalLights.Length; i++)
                 Object.DestroyImmediate(globalLights[i].gameObject);
-            if (globalLights.Length > 0)
+            if (globalLights.Length == 0)
             {
-                globalLights[0].color = new Color(0.72f, 0.58f, 0.54f);
-                globalLights[0].intensity = 0.62f;
+                var sun = new GameObject("GlobalLight2D_Dusk").AddComponent<Light2D>();
+                sun.lightType = Light2D.LightType.Global;
+                globalLights = new[] { sun };
             }
+            globalLights[0].color = new Color(0.72f, 0.58f, 0.54f);
+            globalLights[0].intensity = 0.62f;
+            LateSceneBuilder.LightLayers(globalLights[0]);
             if (director.TryGetComponent<AlesiaRampartVolleyRelay>(out var relay)) Object.DestroyImmediate(relay);
             hero.transform.position = new Vector3(7, .04f);
             rig.transform.position = new Vector3(20, 4.5f, -10);
@@ -81,19 +85,44 @@ namespace EpochOfWar.Editor
             director.parallaxLayers = new[]
             {
                 Layer(env, "BG_Sky_StRomanusDusk", "Sky", .04f, 6.75f),
-                Layer(env, "BG3_StRomanus_CityDomes", "BG3", .2f, -1.8f),
-                Layer(env, "BG2_StRomanus_BreachedWalls", "BG2", .45f, -2.4f)
+                Layer(env, "BG3_StRomanus_CityDomes", "BG3", .2f, 1.25f),
+                Layer(env, "BG2_StRomanus_BreachedWalls", "BG2", .45f, -.15f)
             };
-            director.flickeringBraziers = Enumerable.Range(0, 12).Select(i =>
+            LateSceneBuilder.Clouds(director.parallaxLayers[0].layerRoot, true);
+            var walls = director.parallaxLayers[2].layerRoot;
+            for (int i = -1; i <= 1; i++)
+                Place(walls, Single(Stage + "BG2_StRomanus_TripleWallDepth"), 20 + i * 40, -.15f, -1, "BG2")
+                    .color = new Color(.82f,.77f,.81f,.85f);
+
+            Place(env, Prop("Bombard"), 3, 0, 3, "PlayBack");
+            var banner = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedBanner.mat");
+            foreach (int x in new[] { 9, 16, 24, 36 })
+                Place(env, Prop("ImperialBanner"), x, 1, 3, "PlayBack").sharedMaterial = banner;
+            foreach (float x in new[] { -.5f, 40.5f })
+                Place(env, Prop("ForeColumn"), x, 0, 20, "PlayFront").flipX = x > 20;
+
+            var flames = LateSceneBuilder.SharedFrames("Era1/PropsAnim/VFX_BrazierFire_16f_Sheet", 16);
+            foreach (int x in new[] { 12, 18, 22, 28 })
+            {
+                Place(env, Prop("WarBrazier"), x, 0, 4, "PlayBack");
+                var fire = Place(env, flames[0], x, 2.45f - flames[0].bounds.min.y, 5, "PlayBack", true);
+                var loop = fire.gameObject.AddComponent<AnimatedSpriteLoop2D>();
+                loop.targetRenderer = fire;
+                loop.frames = flames;
+                loop.initialPhaseOffset = x;
+            }
+            int[] lights = { 3, 12, 18, 22, 28, 6, 10, 14, 26, 30, 34, 38 };
+            director.flickeringBraziers = Enumerable.Range(0, lights.Length).Select(i =>
             {
                 var light = new GameObject("Dusk firelight " + i).AddComponent<Light2D>();
                 light.transform.SetParent(env, false);
-                light.transform.localPosition = new Vector3(1.5f + i * 3.375f, i % 2 == 0 ? 2 : 5);
+                light.transform.localPosition = new Vector3(lights[i], i < 5 ? 2.8f : 5);
                 light.lightType = Light2D.LightType.Point;
                 light.color = new Color(1, .54f, .24f);
                 light.intensity = .48f;
                 light.pointLightInnerRadius = .65f;
                 light.pointLightOuterRadius = 5.5f;
+                LateSceneBuilder.LightLayers(light);
                 return light;
             }).ToArray();
             Embers(env, false);
@@ -102,6 +131,8 @@ namespace EpochOfWar.Editor
             Place(env, Prop("BrokenStairs"), 5.25f, 0, 1, "PlayBack");
             Place(env, Prop("Counterweight_Rig"), 31.5f, 0, 2, "PlayBack");
             var boss = Encounter(env, hero);
+            boss.distantGuns = director.flickeringBraziers.Skip(10).ToArray();
+            director.flickeringBraziers = director.flickeringBraziers.Take(10).ToArray();
             Intro(boss, director.trackedCamera);
             if (!EditorSceneManager.SaveScene(scene, Destination)) throw new IOException(Destination);
         }
@@ -116,7 +147,7 @@ namespace EpochOfWar.Editor
                 Place(root, tile, 20 + i * tile.rect.width / tile.pixelsPerUnit, y, 0, layer, layer == "Sky");
             return new BattlefieldStageDirector.ParallaxLayerBinding
             {
-                label = layer, layerRoot = root, parallaxFactorX = factor, parallaxFactorY = 0
+                label = layer, layerRoot = root, parallaxFactorX = factor, parallaxFactorY = layer == "BG2" ? 1 : 0
             };
         }
 
@@ -202,6 +233,23 @@ namespace EpochOfWar.Editor
             boss.idleFrames = idle;
             boss.walkFrames = Clip("Walk_12f");
             boss.shieldThrustFrames = Clip("ShieldThrust_16f");
+            // F01–04 brace the shield, F05–07 draw back and F08–16 lunge.
+            boss.guardFrames = boss.shieldThrustFrames.Take(4).ToArray();
+            Sprite[] Effect(string key) => Frames(Stage + "VFX_StRomanus_" + key + "_8f");
+            boss.guardAuraFrames = Effect("GuardAura");
+            boss.guardSparkFrames = Effect("GuardSpark");
+            boss.commandBeamFrames = Effect("CommandBeam");
+            boss.staggerStarsFrames = Effect("StaggerStars");
+            boss.guardAura = Cue(body.transform, boss.guardAuraFrames[0]);
+            boss.guardSpark = Cue(body.transform, boss.guardSparkFrames[0]);
+            boss.guardAura.sortingLayerName = boss.guardSpark.sortingLayerName = "PlayFront";
+            boss.guardSpark.sortingOrder = 14;
+            boss.commandBeam = Cue(body.transform, boss.commandBeamFrames[0]);
+            boss.commandBeam.sortingOrder = body.sortingOrder - 2;
+            boss.staggerStars = Cue(body.transform, boss.staggerStarsFrames[0]);
+            boss.thrustGlint = Cue(body.transform, boss.guardSparkFrames[0]);
+            boss.thrustTrail = Cue(body.transform, boss.shieldThrustFrames[7]);
+            boss.thrustTrail.sortingOrder = body.sortingOrder - 1;
             boss.rockfallCommandFrames = Clip("RockfallCommand_12f");
             boss.staggerFrames = Clip("Stagger_12f");
             boss.deathFrames = Clip("Death_16f");

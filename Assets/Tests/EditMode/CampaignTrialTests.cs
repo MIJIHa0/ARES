@@ -176,6 +176,28 @@ namespace EpochOfWar.Tests.EditMode
         }
 
         [Test]
+        public void LegacySaveRestoresMissingFormsWithoutChargingOrDowngrading()
+        {
+            Assert.True(run.TryUpgradeWeapon("wep_e1_pilum", freeUpgrade: true));
+            Assert.True(run.AdvanceToNextEra());
+            Assert.True(run.AdvanceToNextEra());
+            run.State.ownedWeaponIds = new[] { "wep_e1_pilum", "wep_e1_recurve_bow", "wep_e3_kilij" };
+            run.State.equippedMeleeWeaponId = "wep_e1_pilum";
+            run.State.equippedRangedWeaponId = "wep_e1_recurve_bow";
+            Assert.True(run.TryUpgradeWeapon("wep_e1_pilum", freeUpgrade: true));
+            int gold = run.State.gold;
+            run.Save();
+
+            var restored = new RunStateService(data, path);
+            Assert.True(restored.TryLoad());
+            Assert.AreEqual("wep_e3_partisan", restored.State.equippedMeleeWeaponId);
+            Assert.AreEqual("wep_e3_arquebus", restored.State.equippedRangedWeaponId);
+            Assert.AreEqual(2, restored.GetWeaponUpgradeLevel("wep_e3_partisan"));
+            Assert.False(restored.TryBuyWeapon("wep_e3_partisan"));
+            Assert.AreEqual(gold, restored.State.gold);
+        }
+
+        [Test]
         public void FourthEraBossVictoryCompletesCampaignAndSurvivesReload()
         {
             while (run.State.eraOrder < 4)

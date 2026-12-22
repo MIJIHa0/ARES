@@ -736,35 +736,7 @@ namespace EpochOfWar.Core
             State.pendingBattleIsBoss = false;
             State.pendingBattleSuspended = false;
 
-            // Grant & auto-equip Era 2 starter Knight Bastard Sword (inheriting Era 1 OneHand sword upgrade level!)
-            if (State.eraOrder == 2 && !OwnsWeapon("wep_e2_longsword"))
-            {
-                int inherited = GetInheritedFamilyUpgradeLevel("wep_e2_longsword");
-                var owned = new List<string>(State.ownedWeaponIds ?? Array.Empty<string>()) { "wep_e2_longsword" };
-                State.ownedWeaponIds = owned.ToArray();
-                if (inherited > 0)
-                    SetWeaponUpgradeLevel("wep_e2_longsword", inherited);
-                State.equippedMeleeWeaponId = "wep_e2_longsword";
-            }
-            else if (State.eraOrder == 3 && !OwnsWeapon("wep_e3_kilij"))
-            {
-                int inherited = GetInheritedFamilyUpgradeLevel("wep_e3_kilij");
-                var owned = new List<string>(State.ownedWeaponIds ?? Array.Empty<string>()) { "wep_e3_kilij" };
-                State.ownedWeaponIds = owned.ToArray();
-                if (inherited > 0)
-                    SetWeaponUpgradeLevel("wep_e3_kilij", inherited);
-                State.equippedMeleeWeaponId = "wep_e3_kilij";
-            }
-
-            if (State.eraOrder == 4 && !OwnsWeapon("wep_e4_cavalry_saber"))
-            {
-                const string sword = "wep_e4_cavalry_saber";
-                int inherited = GetInheritedFamilyUpgradeLevel(sword);
-                var owned = new List<string>(State.ownedWeaponIds ?? Array.Empty<string>()) { sword };
-                State.ownedWeaponIds = owned.ToArray();
-                if (inherited > 0) SetWeaponUpgradeLevel(sword, inherited);
-                State.equippedMeleeWeaponId = sword;
-            }
+            EvolveOwnedWeapons();
             EraData nextEra = GetCurrentEra();
             if (nextEra != null && data?.Eras?.campaignRules != null)
                 State.nodes = WorldMapTrackGenerator.GenerateEraTrack(nextEra, data.Eras.campaignRules, State.preferredNodeType, State.seed);
@@ -920,18 +892,48 @@ namespace EpochOfWar.Core
 
         public static string GetUpgradeFamilyKey(WeaponData weapon)
         {
-            if (weapon == null)
-                return string.Empty;
-            if (string.Equals(weapon.slot, "Ranged", StringComparison.OrdinalIgnoreCase))
-                return "Ranged";
-            return !string.IsNullOrEmpty(weapon.motionFamily) ? weapon.motionFamily : "OneHand";
+            if (weapon == null) return string.Empty;
+            // Bonus guns share the Firearm animation but have independent unlocks and upgrades.
+            if (weapon.id == "wep_e3_handcannon" || weapon.id == "wep_e4_blunderbuss")
+                return weapon.id;
+            if (weapon.slot == "Ranged") return "Ranged";
+            return weapon.slot == "Melee" && !string.IsNullOrEmpty(weapon.motionFamily)
+                ? weapon.motionFamily : weapon.id;
         }
 
-        /// <summary>
-        /// Returns the highest upgrade level across all currently owned weapons sharing the same
-        /// weapon family (OneHand sword / Polearm spear / Heavy axe-hammer / Ranged bow-crossbow),
-        /// so unlocking an Era 2+ weapon automatically inherits previous-era forge upgrades.
-        /// </summary>
+        // Resolve directly to the latest available form, including saves that skipped an
+        // evolution. Heavy stays on the zweihander because no later form exists.
+        private void EvolveOwnedWeapons()
+        {
+            if (State.eraOrder <= 1 || State.ownedWeaponIds == null || data?.Weapons?.weapons == null)
+                return;
+
+            var owned = new List<string>(State.ownedWeaponIds);
+            foreach (string id in State.ownedWeaponIds)
+            {
+                WeaponData source = data.GetWeapon(id);
+                if (source == null || source.eraOrder >= State.eraOrder) continue;
+                string family = GetUpgradeFamilyKey(source);
+                WeaponData latest = source;
+                foreach (WeaponData candidate in data.Weapons.weapons)
+                {
+                    if (candidate != null && candidate.eraOrder > latest.eraOrder &&
+                        candidate.eraOrder <= State.eraOrder && candidate.slot == source.slot &&
+                        GetUpgradeFamilyKey(candidate) == family)
+                        latest = candidate;
+                }
+                if (latest == source) continue;
+
+                if (!owned.Contains(latest.id)) owned.Add(latest.id);
+                int level = GetInheritedFamilyUpgradeLevel(latest.id);
+                if (level > GetWeaponUpgradeLevel(latest.id))
+                    SetWeaponUpgradeLevel(latest.id, level);
+                if (State.equippedMeleeWeaponId == id) State.equippedMeleeWeaponId = latest.id;
+                if (State.equippedRangedWeaponId == id) State.equippedRangedWeaponId = latest.id;
+            }
+            State.ownedWeaponIds = owned.ToArray();
+        }
+
         public int GetInheritedFamilyUpgradeLevel(string weaponId)
         {
             WeaponData target = data?.GetWeapon(weaponId);
@@ -1306,6 +1308,7 @@ namespace EpochOfWar.Core
                     if (legacyField)
                         InitializeField(loaded);
                     State = loaded;
+                    EvolveOwnedWeapons();
                     EnsureActiveItemSlots();
                     if (RefreshPersistedMapLocations())
                         Save();

@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
 using EpochOfWar.Player;
+using UnityEngine.Rendering.Universal;
 using EpochOfWar.Core;
 
 namespace EpochOfWar.Combat
@@ -116,7 +117,48 @@ namespace EpochOfWar.Combat
     bool subscribed;
         private bool IsIronBridge => bridge && gameObject.scene.name == "Era4_IronBridgeTrench";
     static readonly string[] ids={"enm_e4_line","enm_e4_bayonet","enm_e4_flag","enm_e4_grenadier","enm_e4_elite_grenadier_officer","enm_e4_bridge_cmd","boss_e3_constantine_xi","boss_e4_marshal_ney"};
-    internal static string FighterId(int kind) => ids[kind];
+    public static string FighterId(int kind) => kind switch
+    {
+        CampaignFighter.Sapper => "enm_e4_sapper",
+        CampaignFighter.Voltigeur => "enm_e4_voltigeur",
+        CampaignFighter.Rocketeer => "enm_e4_rocketeer",
+        _ => ids[kind]
+    };
+
+    internal static BalanceTrial Roster(GameDataLoader data) => data.Trial ??
+        JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
+
+    internal void CleaveWood(Vector2 origin, float direction, float reach)
+    {
+        if (!wood || woodBroken || Mathf.Abs(wood.bounds.min.y - origin.y) > 1) return;
+        float distance = (wood.bounds.center.x - origin.x) * direction;
+        if (distance < 0 || distance > reach + wood.bounds.extents.x) return;
+        woodBroken = true;
+        woodUntil = 0;
+        wood.sprite = destroyed;
+        effects.Play(this, effects.wood, wood.bounds.center, .4f);
+        CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
+    }
+
+    public Light2D storm;
+    internal static void ArtilleryFlashes(Light2D[] batteries)
+    {
+        if (batteries == null) return;
+        for (int i = 0; i < batteries.Length; i++)
+        {
+            if (!batteries[i]) continue;
+            float age = Mathf.Repeat(Time.time + i * 2.3f, 5.7f);
+            batteries[i].intensity = .24f + 2.6f * Mathf.Clamp01(1 - age * 4);
+        }
+    }
+
+    internal static void Lightning(Light2D light, float baseline)
+    {
+        if (!light) return;
+        float t = Mathf.Repeat(Time.time + 3, 9.7f);
+        light.intensity = baseline + .26f * Mathf.Clamp01(1 - t * 8)
+            + .13f * Mathf.Clamp01(1 - Mathf.Abs(t - .23f) * 14);
+    }
     void OnEnable() => EnsureSubscribed();
 
     void EnsureSubscribed()
@@ -186,17 +228,19 @@ namespace EpochOfWar.Combat
     {
         EnsureSubscribed();
         var data=GameDataLoader.LoadAll();
-        var trial=data.Trial??JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
+        var trial=Roster(data);
         foreach(var a in fighters)
         {
-            var id=ids[a.kind];
+            var id=FighterId(a.kind);
             if(a.kind>=6){
                 var b=data.GetBoss(id);hazard=b.hazardDamage;a.Configure(b);a.Setup(this,b.maxHp,b.attackDamage,b.phase2HpThresholdPct);
             }else{
                 var e=trial.era4Enemies.FirstOrDefault(v=>v.id==id)??data.GetEnemy(id);
                 a.ConfigureSoldier(e, data.Enemies.combatRules,
                     data.GetEnemy("enm_e4_elite_grenadier_officer").moveSpeedPx / 16f);
-                a.Setup(this,e.maxHp,data.GetEnemy(id).attackDamage,0);
+                // Trial-only troops inherit the development damage lock from line infantry.
+                int power = data.Trial != null ? e.attackDamage : (data.GetEnemy(id) ?? data.GetEnemy(ids[0])).attackDamage;
+                a.Setup(this,e.maxHp,power,0);
             }
         }
         movement=hero.GetComponent<HeroMovementController>();
@@ -244,7 +288,7 @@ namespace EpochOfWar.Combat
         campaign.State.fieldEliteDown=eliteDown;
         if(campaign.ClaimSpawn(name+"/"+unit.wave+"/"+unit.transform.GetSiblingIndex()))
         {
-            campaign.State.fieldEscrow+=campaign.Data.GetEnemy(ids[unit.kind]).goldFirstClear;
+            campaign.State.fieldEscrow+=unit.GoldReward;
             if(unit.kind<4 && campaign.HasRelic("relic_ash_medallion"))
                 hero.RestoreHealth(campaign.ClaimMedallionHeal(hero.MaxHp-hero.CurrentHp));
         }
@@ -419,6 +463,7 @@ namespace EpochOfWar.Combat
     void Update()
     {
         if(finished || Time.timeScale<=0)return;
+        Lightning(storm, .82f);
         AnimateProps();
         if(!hero.IsAlive){EndClimb();dead=true;mark.enabled=false;return;}
         if(dead){ dead=false; ResetOnRespawn(); }

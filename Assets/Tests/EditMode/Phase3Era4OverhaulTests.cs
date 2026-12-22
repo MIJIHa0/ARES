@@ -127,15 +127,18 @@ namespace EpochOfWar.Tests.EditMode
             finally { Object.DestroyImmediate(go); }
         }
 
-        [TestCase("LineInfantry", 12)]
-        [TestCase("Elite_GuardOfficer", 16)]
-        public void SoldiersHaveSolidBodiesAndPlayDeathFromFrameZero(string unit, int count)
+        [TestCase("LineInfantry", 12, 0)]
+        [TestCase("Elite_GuardOfficer", 16, 4)]
+        [TestCase("Sapper", 12, CampaignFighter.Sapper)]
+        [TestCase("Voltigeur", 12, CampaignFighter.Voltigeur)]
+        [TestCase("Rocketeer", 12, CampaignFighter.Rocketeer)]
+        public void SoldiersHaveSolidBodiesAndPlayDeathFromFrameZero(string unit, int count, int kind)
         {
             var go = new GameObject(unit);
             try
             {
                 var fighter = go.AddComponent<CampaignFighter>();
-                fighter.kind = count == 12 ? 0 : 4;
+                fighter.kind = kind;
                 fighter.death = Frames($"Enemies/ENM_E4_{unit}_Death_{count}f_Sheet", count);
                 fighter.Setup(null, 5, 1, 0);
                 go.SetActive(true);
@@ -176,6 +179,99 @@ namespace EpochOfWar.Tests.EditMode
             finally { Object.DestroyImmediate(go); }
         }
 
+        [TestCase(CampaignFighter.Sapper, "enm_e4_sapper", "工兵破门手", 115, 16, 48, 18)]
+        [TestCase(CampaignFighter.Voltigeur, "enm_e4_voltigeur", "轻步狙击手", 62, 14, 14, 16)]
+        [TestCase(CampaignFighter.Rocketeer, "enm_e4_rocketeer", "火箭炮兵", 74, 15, 20, 18)]
+        public void TrialSpecialistsHaveDistinctStats(int kind, string id, string name, int hp, int damage, int poise, int gold)
+        {
+            var trial = JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
+            var data = trial.era4Enemies.Single(e => e.id == id);
+            Assert.AreEqual(id, CampaignField.FighterId(kind));
+            Assert.AreEqual(name, data.nameZh);
+            Assert.AreEqual(hp, data.maxHp);
+            Assert.AreEqual(damage, data.attackDamage);
+            Assert.AreEqual(poise, data.poise);
+            Assert.AreEqual(gold, data.goldFirstClear);
+            Assert.AreEqual(gold, data.trialGold);
+            Assert.IsFalse(data.isElite);
+        }
+
+        static void AssertEnvironment(GameObject[] roots)
+        {
+            var lights = roots.SelectMany(r => r.GetComponentsInChildren<Component>(true))
+                .Where(c => c && c.GetType().FullName == "UnityEngine.Rendering.Universal.Light2D");
+            Assert.AreEqual(1, lights.Count(c => c.GetType().GetProperty("lightType").GetValue(c).ToString() == "Global"));
+            Assert.IsTrue(roots.SelectMany(r => r.GetComponentsInChildren<DriftingCloudLayer>())
+                .Any(d => d.driftSpeedUnitsPerSec > 0 && d.transform.childCount >= 3));
+            var art = roots.SelectMany(r => r.GetComponentsInChildren<SpriteRenderer>(true)).ToArray();
+            Assert.IsTrue(art.Any(r => r.sortingLayerName == "PlayFront" && r.name.Contains("Fore")));
+            var panels = art.Where(r => r.name.StartsWith("BG2_")).ToArray();
+            Assert.IsNotEmpty(panels);
+            foreach (var r in panels)
+            {
+                Assert.AreEqual("BG2", r.sortingLayerName);
+                Assert.AreEqual(-.15f, r.transform.position.y + r.sprite.bounds.min.y, .01f, r.name);
+            }
+        }
+
+        [Test]
+        public void RomanusBindsLayeredWallsAndSwitchesShieldCues()
+        {
+            var setup = EditorSceneManager.GetSceneManagerSetup();
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Era3_Boss_StRomanus.unity", OpenSceneMode.Single);
+            try
+            {
+                var roots = scene.GetRootGameObjects();
+                AssertEnvironment(roots);
+                var art = roots.SelectMany(r => r.GetComponentsInChildren<SpriteRenderer>(true)).ToArray();
+                Assert.IsTrue(art.Any(r => r.name == "BG2_StRomanus_TripleWallDepth"));
+                Assert.IsTrue(art.Any(r => r.name == "BG2_StRomanus_BreachedWalls"));
+                Assert.AreEqual(2, art.Count(r => r.name == "PROP_StRomanus_ForeColumn" && r.sortingLayerName == "PlayFront"));
+                Assert.IsTrue(art.Any(r => r.name.Contains("ImperialBanner") && r.sharedMaterial.name == "MAT_QuantizedBanner"));
+                var boss = roots.SelectMany(r => r.GetComponentsInChildren<StRomanusBossController>()).Single();
+                void Check(SpriteRenderer view, Sprite[] frames, string key)
+                {
+                    Assert.AreEqual(8, frames.Length);
+                    Assert.IsTrue(frames.All(f => f && f.name.Contains(key)), key);
+                    Assert.AreSame(frames[0], view.sprite);
+                    Assert.AreEqual("MAT_PixelUnlit", view.sharedMaterial.name);
+                    Assert.IsFalse(view.enabled);
+                }
+                Check(boss.guardAura, boss.guardAuraFrames, "GuardAura");
+                Check(boss.guardSpark, boss.guardSparkFrames, "GuardSpark");
+                Check(boss.commandBeam, boss.commandBeamFrames, "CommandBeam");
+                Check(boss.staggerStars, boss.staggerStarsFrames, "StaggerStars");
+                var body = boss.GetComponent<SpriteRenderer>();
+                Assert.AreEqual("PlayFront", boss.guardAura.sortingLayerName);
+                Assert.Greater(boss.guardAura.sortingOrder, body.sortingOrder);
+                Assert.Less(boss.commandBeam.sortingOrder, body.sortingOrder);
+                void Step(float dt) => typeof(StRomanusBossController).GetMethod("Advance",
+                    BindingFlags.Instance | BindingFlags.NonPublic).Invoke(boss, new object[] { dt });
+                boss.hero.transform.position = boss.transform.position + Vector3.left * 2;
+                boss.ActivateBossFight();
+                Step(1);
+                Assert.IsTrue(boss.guardAura.enabled);
+                CollectionAssert.Contains(boss.guardFrames, body.sprite);
+                Step(.12f);
+                Assert.AreNotSame(boss.guardAuraFrames[0], boss.guardAura.sprite);
+                Assert.IsTrue(boss.ApplyDamage(Hit(1)).BlockedByShield);
+                Assert.IsTrue(boss.guardSpark.enabled);
+                Step(1.1f);
+                Assert.IsFalse(boss.guardAura.enabled || boss.guardSpark.enabled);
+                Assert.IsTrue(boss.thrustGlint.enabled);
+                boss.TriggerCounterweightStagger(1);
+                Assert.IsTrue(boss.staggerStars.enabled);
+                Assert.IsFalse(boss.thrustGlint.enabled);
+                boss.PlayIntroRoar();
+                Assert.IsTrue(boss.commandBeam.enabled);
+                Assert.IsFalse(boss.staggerStars.enabled);
+                boss.hero = null;
+                boss.ApplyDamage(Hit(boss.MaxHp));
+                Assert.IsFalse(boss.commandBeam.enabled);
+            }
+            finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
+        }
+
         [TestCase("Era4_LaHayeSainte")]
         [TestCase("Era4_IronBridgeTrench")]
         [TestCase("Era4_Boss_Waterloo")]
@@ -189,6 +285,7 @@ namespace EpochOfWar.Tests.EditMode
                 var roots = scene.GetRootGameObjects();
                 T[] All<T>() where T : Component =>
                     roots.SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+                AssertEnvironment(roots);
                 Assert.IsEmpty(All<KillZoneRespawnHandler>());
                 Assert.IsFalse(roots.Any(r => r.name.StartsWith("KillZone")));
                 var environment = roots.Single(r => r.name.StartsWith("Environment_"));
@@ -209,7 +306,7 @@ namespace EpochOfWar.Tests.EditMode
                     foreach (var panel in panels)
                     {
                         Assert.AreEqual(Vector3.one, panel.transform.lossyScale);
-                        Assert.AreEqual(panel.name.StartsWith("BG_Sky_") ? "MAT_PixelUnlit" :
+                        Assert.AreEqual(panel.name.StartsWith("BG_Sky_") || panel.name.StartsWith("BG_Clouds_") ? "MAT_PixelUnlit" :
                             "MAT_QuantizedLitSprite", panel.sharedMaterial.name);
                     }
                 }
@@ -225,6 +322,19 @@ namespace EpochOfWar.Tests.EditMode
                     Assert.AreEqual(mid + 6, landmarks.Find("ArrowQuiver_2").position.x);
                     var field = All<CampaignField>().Single();
                     Assert.IsNotEmpty(field.fighters);
+                    foreach (int kind in new[] { CampaignFighter.Sapper, CampaignFighter.Voltigeur, CampaignFighter.Rocketeer })
+                    {
+                        var unit = field.fighters.First(f => f.kind == kind);
+                        Assert.That(unit.wave, Is.InRange(1, 4));
+                        foreach (var clip in new[] { unit.idle, unit.walk, unit.hit, unit.hurt, unit.death })
+                        {
+                            Assert.AreEqual(12, clip.Length);
+                            Assert.IsTrue(clip.All(s => s && s.name.StartsWith("ENM_E4_" + unit.name.Split(' ').Last() + "_")));
+                        }
+                    }
+                    Assert.AreEqual(8, field.effects.rocket.Length);
+                    Assert.AreEqual(8, field.effects.glint.Length);
+                    Assert.AreEqual(12, field.effects.fireBurst.Length);
                     Assert.IsTrue(field.fighters.All(f => f.death.Length == (f.kind < 4 ? 12 : 16)));
                     Assert.IsTrue(field.fighters.Where(f => f.kind < 4).All(f => f.hurt.Length == 12));
                     if (field.bridge)
@@ -243,6 +353,17 @@ namespace EpochOfWar.Tests.EditMode
                     }
                 }
                 var renderers = All<SpriteRenderer>();
+                var required = stage.Contains("Haye")
+                    ? new[] { "BG2_Farm_OrchardWalls", "BG2_Farm_Zone2_Courtyard", "BG2_Farm_Zone3_Breach" }
+                    : stage.Contains("IronBridge")
+                        ? new[] { "BG2_IronBridge_DistantTruss", "BG2_IronBridge_Zone2_Foundry" }
+                        : new[] { "BG2_Waterloo_RidgeBattery", "BG2_Waterloo_ReverseSlope" };
+                foreach (var key in required)
+                    Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name == key), key);
+                if (stage.Contains("Haye"))
+                    foreach (var key in new[] { "WindmillBlades", "HaystackFire" })
+                        Assert.IsTrue(All<AnimatedSpriteLoop2D>().Any(loop => loop.targetRenderer &&
+                            loop.name.Contains(key) && loop.frames.Length == 8 && loop.framesPerSecond > 0), key);
                 Assert.IsTrue(renderers.Any(r => r.sharedMaterial && r.sharedMaterial.name == "MAT_QuantizedLitSprite"));
                 var sets = new SerializedObject(All<HeroWeaponMovesetLibrary>().Single()).FindProperty("animationSets");
                 Assert.GreaterOrEqual(sets.arraySize, 5);
