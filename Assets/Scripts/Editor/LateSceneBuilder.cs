@@ -249,7 +249,11 @@ namespace EpochOfWar.Editor
             // Tile across the entire stage width + generous margins so neither EditMode nor PlayMode ever hits void
             for (int x = -40; x <= length + 80; x += 40)
             {
-                float yPos = i == 0 ? (farm ? -2.6f : -3.4f) : bridge ? -3 : 0;
+                float yPos = i == 0
+                    ? (farm ? -2.6f : -3.4f)
+                    : i == 1
+                        ? (bridge ? -3.4f : -0.8f)
+                        : (bridge ? -4.2f : -1.2f);
                 var panel = Art(layers[i], x, yPos, -100+i, band);
                 panel.sortingLayerName = i == 0 ? "Sky" : i == 1 ? "BG3" : "BG2";
             }
@@ -333,17 +337,16 @@ namespace EpochOfWar.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        // Deep shadowed earth subsurface below playable ground (no repeating bright top capstones or seam gaps)
+        // Warm shadowed earth/masonry subsurface strictly BELOW the walkable floor (NEVER flipY on top-pivoted ground tiles!)
         string soil = bridge ? "TILE_IronBridge_MudTrench" : farm ? "TILE_Farm_CobbleGround" : "TILE_Waterloo_MudSlope";
-        Color subColor = bridge ? new Color(0.16f, 0.17f, 0.21f) : farm ? new Color(0.20f, 0.16f, 0.15f) : new Color(0.18f, 0.14f, 0.14f);
+        Color subColor = bridge ? new Color(0.34f, 0.36f, 0.42f) : farm ? new Color(0.46f, 0.41f, 0.38f) : new Color(0.42f, 0.35f, 0.34f);
         var skirt = Node("Ground skirt",terrain,0,0).transform;
         for (int x = -15; x <= length + 25; x += 10)
         {
-            for (float y = bridge ? -5.8f : -2.8f; y >= -15f; y -= 2.6f)
+            for (float y = bridge ? -8.8f : -5.8f; y >= -15f; y -= 2.8f)
             {
                 var sub = Art(soil, x, y, -22, skirt);
                 sub.color = subColor;
-                sub.flipY = true;
             }
         }
     }
@@ -430,7 +433,7 @@ namespace EpochOfWar.Editor
             Object.DestroyImmediate(old);
             hero.transform.position=new Vector3(6,.06f,0);
             Era4HeroWiringUtility.WireEra4HeroMovesets(hero);
-            float camY = bridge ? 3.6f : 4.2f;
+            float camY = bridge ? 3.6f : 3.9f;
             rig.minCameraPos=new Vector2(20,camY);
             rig.maxCameraPos=new Vector2(length-20,camY);
             rig.baseGroundCameraY=camY;

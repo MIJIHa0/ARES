@@ -81,8 +81,8 @@ namespace EpochOfWar.Editor
             director.parallaxLayers = new[]
             {
                 Layer(env, "BG_Sky_StRomanusDusk", "Sky", .04f, 5.5f),
-                Layer(env, "BG3_StRomanus_CityDomes", "BG3", .2f, 0),
-                Layer(env, "BG2_StRomanus_BreachedWalls", "BG2", .45f, 0)
+                Layer(env, "BG3_StRomanus_CityDomes", "BG3", .2f, -1.8f),
+                Layer(env, "BG2_StRomanus_BreachedWalls", "BG2", .45f, -2.4f)
             };
             director.flickeringBraziers = Enumerable.Range(0, 12).Select(i =>
             {
@@ -130,7 +130,7 @@ namespace EpochOfWar.Editor
                 for (int row = 1; row < 3; row++)
                 {
                     var sub = Place(env, floor, x + width / 2, -row * floor.rect.height / floor.pixelsPerUnit + 0.0625f, -2);
-                    sub.color = row == 1 ? new Color(0.28f, 0.22f, 0.24f) : new Color(0.14f, 0.11f, 0.13f);
+                    sub.color = row == 1 ? new Color(0.46f, 0.39f, 0.38f) : new Color(0.28f, 0.23f, 0.24f);
                 }
             }
             void Solid(string name, float x, float y, float w, float h)

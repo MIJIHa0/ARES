@@ -38,6 +38,26 @@ namespace EpochOfWar.Editor
             Debug.Log("[OverhaulBatchRunner] ALL OVERHAUL SCENES REBUILT SUCCESSFULLY.");
         }
 
+        [MenuItem("Tools/EpochOfWar/Build Standalone Windows Latest")]
+        public static void BuildWindowsLatest()
+        {
+            var scenes = System.Linq.Enumerable.ToArray(
+                System.Linq.Enumerable.Select(
+                    System.Linq.Enumerable.Where(EditorBuildSettings.scenes, s => s.enabled),
+                    s => s.path));
+            var options = new BuildPlayerOptions
+            {
+                target = BuildTarget.StandaloneWindows64,
+                scenes = scenes,
+                locationPathName = "Builds/WindowsTrial_Latest/ARES.exe",
+                extraScriptingDefines = new[] { "ARES_BALANCE_TRIAL" }
+            };
+            var report = BuildPipeline.BuildPlayer(options);
+            Debug.Log($"TRIAL BUILD LATEST {report.summary.result} errors={report.summary.totalErrors} warnings={report.summary.totalWarnings}");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                throw new InvalidOperationException("Windows latest build failed");
+        }
+
         [MenuItem("Tools/EpochOfWar/Capture All Overhaul 1080p GPU QA Screenshots")]
         public static void CaptureAllOverhaulQaScreenshots()
         {
@@ -67,8 +87,8 @@ namespace EpochOfWar.Editor
 
             CaptureStage("Assets/Scenes/Era4_LaHayeSainte.unity", new[]
             {
-                ("07_Era4_LaHayeSainte_Start.png", 22f, 4.2f),
-                ("08_Era4_LaHayeSainte_Courtyard.png", 92f, 4.2f)
+                ("07_Era4_LaHayeSainte_Start.png", 22f, 3.9f),
+                ("08_Era4_LaHayeSainte_Courtyard.png", 92f, 3.9f)
             });
 
             CaptureStage("Assets/Scenes/Era4_IronBridgeTrench.unity", new[]
@@ -80,7 +100,7 @@ namespace EpochOfWar.Editor
 
             CaptureStage("Assets/Scenes/Era4_Boss_Waterloo.unity", new[]
             {
-                ("12_Era4_Boss_Waterloo.png", 20f, 4.2f)
+                ("12_Era4_Boss_Waterloo.png", 20f, 3.9f)
             });
 
             CaptureWorldMapEra4();

@@ -1168,8 +1168,12 @@ namespace EpochOfWar.Combat
             BuildLanguageToggle(root);
 
             RectTransform notification = Mount(root, "Toast", new Vector2(0.5f, 1f),
-                new Vector2(0f, -100f), new Vector2(860f, 58f), toastRibbon);
-            toast = Label(notification, "Message", "", Vector2.zero, new Vector2(790f, 48f), 24);
+                new Vector2(96f, -86f), new Vector2(840f, 54f), toastRibbon);
+            toast = Label(notification, "Message", "", Vector2.zero, new Vector2(720f, 44f), 20);
+            toast.resizeTextForBestFit = true;
+            toast.resizeTextMinSize = 13;
+            toast.resizeTextMaxSize = 20;
+            toast.horizontalOverflow = HorizontalWrapMode.Wrap;
             notification.gameObject.SetActive(false);
 
             RectTransform sanctuaryRect = Mount(root, "Ares Sanctuary", Vector2.one * 0.5f,
