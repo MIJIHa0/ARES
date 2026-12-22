@@ -99,7 +99,8 @@ namespace EpochOfWar.Editor
                     TryGetBurningKeepStagePivot(assetPath, out stagePivot) ||
                     TryGetAgincourtStagePivot(assetPath, out stagePivot) ||
                     TryGetTheodosianStagePivot(assetPath, out stagePivot) ||
-                    TryGetGoldenHornStagePivot(assetPath, out stagePivot))
+                    TryGetGoldenHornStagePivot(assetPath, out stagePivot) ||
+                    TryGetLateStagePivot(assetPath, out stagePivot))
                 {
                     settings.spriteAlignment = (int)SpriteAlignment.Custom;
                     settings.spritePivot = stagePivot;
@@ -422,6 +423,31 @@ namespace EpochOfWar.Editor
                 return (3, 64, 64, 32, 4);
 
             return default;
+        }
+
+        public static bool TryGetLateStagePivot(string assetPath, out Vector2 pivot)
+        {
+            pivot = default;
+            string path = assetPath.Replace('\\', '/');
+            if (!(path.Contains("/StageStRomanus/") || path.Contains("/StageTheodosian_V2/") ||
+                  path.Contains("/StageGoldenHorn_V2/") || path.Contains("/StageIronBridge/") ||
+                  path.Contains("/StageLaHayeSainte/") || path.Contains("/StageWaterloo/") ||
+                  path.Contains("/StageFerry/")))
+                return false;
+
+            string name = Path.GetFileName(path);
+            if (!name.EndsWith(".png") || name.EndsWith("_NormalMap.png") || name.EndsWith("_MaskTex.png") ||
+                name.EndsWith("_Sheet.png"))
+                return false;
+            if (name.StartsWith("TILE_"))
+                pivot = new Vector2(.5f, 1f);
+            else if (name.StartsWith("PROP_") || name.StartsWith("BG2_") || name.StartsWith("BG3_"))
+                pivot = new Vector2(.5f, 0f);
+            else if (name.StartsWith("BG_Sky_") || name.StartsWith("VFX_"))
+                pivot = new Vector2(.5f, .5f);
+            else
+                return false;
+            return true;
         }
 
         public static bool TryGetGoldenHornStagePivot(string path, out Vector2 pivot)
@@ -786,6 +812,43 @@ namespace EpochOfWar.Editor
         {
             string fileName = Path.GetFileName(path);
             string normalizedPath = path.Replace('\\', '/');
+            if (fileName.StartsWith("CHAR_Hero_E4_") &&
+                (fileName.EndsWith("_12f_Sheet.png") || fileName == "CHAR_Hero_E4_Saber_Combo24_Sheet.png"))
+            {
+                (cols, rows, cellW, cellH) = fileName.EndsWith("_12f_Sheet.png")
+                    ? (4, 3, 200, 120) : (6, 4, 248, 136);
+                pivotNorm = new Vector2(72f / cellW, 8f / cellH);
+                pixelsPerUnit = 32f;
+                return true;
+            }
+
+            (int width, int height, float x, float y) late = fileName switch
+            {
+                "VFX_StRomanus_FallingRock_12f_Sheet.png" => (64, 96, .5f, .1f),
+                "PROP_IronBridge_Drawbridge_Falling_12f_Sheet.png" => (112, 112, .12f, .25f),
+                "PROP_IronBridge_ExitBeacon_Lit_8f_Sheet.png" => (48, 64, .5f, 0f),
+                "PROP_IronBridge_Winch_Turn_12f_Sheet.png" => (48, 48, .5f, 0f),
+                "PROP_Farm_CourtyardFlag_Lower_12f_Sheet.png" => (48, 96, .5f, 0f),
+                "VFX_E4_DebrisStone_8f_Sheet.png" => (64, 64, .5f, .5f),
+                "VFX_E4_DebrisWood_8f_Sheet.png" => (64, 64, .5f, .5f),
+                "VFX_E4_FlagTelegraph_Double_12f_Sheet.png" => (64, 64, .5f, .5f),
+                "VFX_E4_FlagTelegraph_Single_12f_Sheet.png" => (64, 64, .5f, .5f),
+                "VFX_E4_MuzzleFlash_8f_Sheet.png" => (48, 48, .15f, .5f),
+                "PROP_Ferry_TrainingDummy_Hit_8f_Sheet.png" => (48, 56, .5f, 0f),
+                "PROP_Ferry_BeaconTower_Lit_12f_Sheet.png" => (64, 96, .5f, 0f),
+                _ when fileName.StartsWith("PROP_Ferry_Courier_") && fileName.EndsWith("_12f_Sheet.png") => (64, 64, .5f, 6f/64f),
+                _ => default
+            };
+            if (late.width > 0)
+            {
+                cols = 4;
+                rows = fileName.EndsWith("_8f_Sheet.png") ? 2 : 3;
+                (cellW, cellH) = (late.width, late.height);
+                pivotNorm = new Vector2(late.x, late.y);
+                pixelsPerUnit = BasePpu;
+                return true;
+            }
+
             if (normalizedPath.Contains("_V2/") && (fileName.Contains("HornV2_") || fileName.Contains("ConstV2_")) && fileName.EndsWith("_Sheet.png"))
             {
                 cols=4;rows=fileName.Contains("_8f")?2:3;
@@ -818,7 +881,7 @@ namespace EpochOfWar.Editor
                 cellW = hero ? 200 : large ? 96 : fileName.Contains("FlagBearer") ? 80 : fileName.Contains("BgInfantryLine") ? 128 : 64;
                 cellH = hero ? 120 : prop ? 48 : large ? 80 : cellW;
                 pixelsPerUnit = hero ? 32 : 16;
-                pivotNorm = new Vector2(.5f, prop ? 0 : .075f);
+                pivotNorm = hero ? new Vector2(72f / cellW, 8f / cellH) : new Vector2(.5f, prop ? 0 : .075f);
                 return true;
             }
             var cannae = CannaeSheetSpec(normalizedPath, fileName);

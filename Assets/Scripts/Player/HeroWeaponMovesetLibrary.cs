@@ -10,6 +10,7 @@ namespace EpochOfWar.Player
     public sealed class WeaponAnimationSet
     {
         public string motionFamily;
+        public string weaponId;
         public Sprite[] idleFrames;
         public Sprite[] runFrames;
         public Sprite[] jumpFrames;
@@ -38,8 +39,26 @@ namespace EpochOfWar.Player
 
         private WeaponAnimationSet FindSet(WeaponData weapon)
         {
-            if (weapon == null || string.IsNullOrEmpty(weapon.motionFamily) || animationSets == null)
+            if (weapon == null || animationSets == null)
                 return null;
+
+            if (!string.IsNullOrEmpty(weapon.id))
+            {
+                foreach (var set in animationSets)
+                {
+                    if (set != null && !string.IsNullOrEmpty(set.weaponId) && set.weaponId == weapon.id)
+                        return set;
+                }
+            }
+
+            if (string.IsNullOrEmpty(weapon.motionFamily))
+                return null;
+
+            foreach (var set in animationSets)
+            {
+                if (set != null && string.IsNullOrEmpty(set.weaponId) && set.motionFamily == weapon.motionFamily)
+                    return set;
+            }
 
             foreach (var set in animationSets)
             {

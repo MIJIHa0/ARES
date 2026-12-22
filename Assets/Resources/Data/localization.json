@@ -1712,7 +1712,7 @@
     },
     {
       "key": "worldmap.blacksmith.subtitle",
-      "zh": "锻造强化现有兵器（每级伤害 +18%）或解锁古典名兵",
+      "zh": "锻造强化现有兵器（每级伤害 +18%）或解锁本时代名兵",
       "en": "Temper your arms (+18% DMG per level) or unlock famed Classical weapons."
     },
     {
@@ -2646,7 +2646,7 @@
     },
     { "key": "hud.toast.exit_battle", "zh": "再按 Esc 返回地图。战役进度会保留，再次进入将重开本场战斗。", "en": "Press Esc again to return to the map. Campaign progress is saved. Re-entering restarts this battle." },
     { "key": "hud.toast.save_retry", "zh": "保存失败，请重试。", "en": "Could not save. Try again." },
-    { "key": "hud.exit_battle_key", "zh": "Esc 返回地图", "en": "Esc Return to map" },
+    { "key": "hud.exit_battle_key", "zh": "Esc 暂停", "en": "Esc Pause" },
     { "key": "worldmap.battle.resume_hint", "zh": "点击骰子或按空格继续战斗", "en": "Click the die or press Space to resume battle" },
     { "key": "hud.siege.objective", "zh": "放下两座吊桥，击败守关精英，到右侧旗帜结算。", "en": "Lower both drawbridges, defeat the commander, then reach the flag on the right." },
     { "key": "hud.siege.elite_arrived", "zh": "守关精英已在前方出现。", "en": "The commander is ahead." },
@@ -2697,6 +2697,30 @@
     { "key": "loc.loc_e4_ohain.region", "zh": "滑铁卢南线", "en": "South of Waterloo" },
     { "key": "loc.loc_e4_hougoumont.name", "zh": "乌古蒙庄园", "en": "Hougoumont Farm" },
     { "key": "loc.loc_e4_hougoumont.region", "zh": "蒙圣让西翼", "en": "West Wing of Mont-Saint-Jean" },
-    { "key": "worldmap.node.boss.era4", "zh": "时代终战 · 1815 年滑铁卢", "en": "Era finale · Waterloo, 1815" }
+    { "key": "worldmap.node.boss.era4", "zh": "时代终战 · 1815 年滑铁卢", "en": "Era finale · Waterloo, 1815" },
+    { "key": "pause.title", "zh": "战斗暂停", "en": "PAUSED" },
+    { "key": "pause.resume", "zh": "继续战斗", "en": "Resume" },
+    { "key": "pause.retry_checkpoint", "zh": "从检查点重试", "en": "Retry checkpoint" },
+    { "key": "pause.return_map", "zh": "返回行军地图", "en": "Return to World Map" },
+    { "key": "pause.main_menu", "zh": "返回主菜单", "en": "Main menu" },
+    { "key": "pause.controls", "zh": "设置与按键", "en": "Settings & controls" },
+    { "key": "pause.volume", "zh": "音量", "en": "Volume" },
+    { "key": "pause.quit", "zh": "退出游戏", "en": "Quit" },
+    { "key": "boss.constantine_xi", "zh": "君士坦丁十一世", "en": "Constantine XI" },
+    { "key": "boss.marshal_ney", "zh": "内伊元帅", "en": "Marshal Ney" },
+    { "key": "boss.bridge_commander", "zh": "桥头指挥官", "en": "Bridge Commander" },
+    { "key": "boss.guard_officer", "zh": "近卫军官", "en": "Guard Officer" },
+    { "key": "hud.toast.boss_slain.st_romanus", "zh": "已击败君士坦丁十一世", "en": "Constantine XI defeated" },
+    { "key": "hud.toast.boss_slain.waterloo", "zh": "已击败内伊元帅", "en": "Marshal Ney defeated" },
+    { "key": "hud.toast.elite_slain.la_haye_sainte", "zh": "已击败近卫军官", "en": "Guard Officer defeated" },
+    { "key": "hud.toast.elite_slain.iron_bridge", "zh": "已击败桥头指挥官", "en": "Bridge Commander defeated" },
+    { "key": "stage.st_romanus", "zh": "圣罗曼努斯门", "en": "Gate of St. Romanus" },
+    { "key": "hud.telemetry.st_romanus", "zh": "ERA 3 1453 圣罗曼努斯门  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 3 1453 Gate of St. Romanus  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" },
+    { "key": "stage.la_haye_sainte", "zh": "圣拉海农庄", "en": "La Haye Sainte" },
+    { "key": "hud.telemetry.la_haye_sainte", "zh": "ERA 4 1815 圣拉海农庄  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 La Haye Sainte  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" },
+    { "key": "stage.iron_bridge", "zh": "铁桥战壕", "en": "Iron Bridge Trench" },
+    { "key": "hud.telemetry.iron_bridge", "zh": "ERA 4 1815 铁桥战壕  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 Iron Bridge Trench  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" },
+    { "key": "stage.waterloo", "zh": "滑铁卢终战", "en": "Battle of Waterloo" },
+    { "key": "hud.telemetry.waterloo", "zh": "ERA 4 1815 滑铁卢终战  |  A/D 移动  Space 跳跃  S / ↓ 下穿  J/左键 连击  Shift 冲刺  F 互动  H 隐藏", "en": "ERA 4 1815 Battle of Waterloo  |  A/D Move  Space Jump  S / ↓ Drop  J/LMB Combo  Shift Dash  F Interact  H Hide" }
   ]
 }

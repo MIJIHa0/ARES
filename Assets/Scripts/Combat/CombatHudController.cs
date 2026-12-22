@@ -74,6 +74,11 @@ namespace EpochOfWar.Combat
         [SerializeField] private Sprite iconPartisan;
         [SerializeField] private Sprite iconZweihander;
         [SerializeField] private Sprite iconArquebus;
+        [SerializeField] private Sprite iconHandcannon;
+        [SerializeField] private Sprite iconCavalrySaber;
+        [SerializeField] private Sprite iconBayonetMusket;
+        [SerializeField] private Sprite iconFlintlockPistol;
+        [SerializeField] private Sprite iconBlunderbuss;
         [SerializeField] private Sprite iconGoldCoin;
         [SerializeField] private Sprite bossBarFrame;
         [SerializeField] private Sprite bossPoiseFrame;
@@ -103,6 +108,7 @@ namespace EpochOfWar.Combat
         private ModularEnemyActor shownModularElite;
         private CannaeBossController cannaeBoss;
         private AgincourtBossController agincourtBoss;
+        private IBossEncounter customBoss;
         private CampaignFighter campaignElite;
         private CampaignFighter shownCampaignElite;
         private float nextScan;
@@ -127,6 +133,7 @@ namespace EpochOfWar.Combat
         private EnemyUnitController shownElite;
         private CannaeBossController shownCannaeBoss;
         private AgincourtBossController shownAgincourtBoss;
+        private IBossEncounter shownCustomBoss;
         private GameObject poisePanel;
         private Image hurtOverlay;
         private Image deathOverlay;
@@ -166,27 +173,46 @@ namespace EpochOfWar.Combat
         private float skyUntil;
         private float warmPulse;
         private float toastUntil;
-        private float exitPromptUntil;
 
         public EnemyUnitController TrackedElite => elite;
-        CampaignFighter lateBoss;
         GameObject pauseSheet, optionsSheet;
+        private readonly Dictionary<string, Text> pauseLabels = new Dictionary<string, Text>();
         Text goal;
         SiegeProgress siege;
         CampaignField field;
-        public float BossHealthRatio => lateBoss && lateBoss.IsAlive ? (float)lateBoss.CurrentHp/lateBoss.MaxHp : cannaeBoss && cannaeBoss.IsAlive ? (float)cannaeBoss.CurrentHp / cannaeBoss.MaxHp :
+        public float BossHealthRatio => cannaeBoss && cannaeBoss.IsAlive ? (float)cannaeBoss.CurrentHp / cannaeBoss.MaxHp :
             agincourtBoss && agincourtBoss.IsAlive ? (float)agincourtBoss.CurrentHp / agincourtBoss.MaxHp :
+            customBoss != null && customBoss.IsAlive ? (float)customBoss.CurrentHp / Mathf.Max(1, customBoss.MaxHp) :
             modularElite && modularElite.IsAlive ? (float)modularElite.CurrentHp / modularElite.MaxHp :
             campaignElite && campaignElite.IsAlive ? (float)campaignElite.CurrentHp / campaignElite.MaxHp :
             elite ? (float)elite.CurrentHp / elite.MaxHp : 0f;
-        public bool BossPhaseTwo => lateBoss ? lateBoss.SecondPhase : cannaeBoss && cannaeBoss.IsAlive ? cannaeBoss.CurrentPhase == 2 :
+        public bool BossPhaseTwo => cannaeBoss && cannaeBoss.IsAlive ? cannaeBoss.CurrentPhase == 2 :
             agincourtBoss && agincourtBoss.IsAlive ? agincourtBoss.CurrentPhase == 2 :
+            customBoss != null && customBoss.IsAlive ? customBoss.CurrentPhase >= 2 :
             campaignElite && campaignElite.IsAlive ? campaignElite.SecondPhase :
             elite && elite.IsAlive && elite.ElitePhase == 2;
         public bool IsSanctuaryOpenFor(AresStatueSavepoint statue) => sanctuary && sanctuary == statue;
 
+        public Sprite ResolveLateWeaponSprite(string weaponId) => weaponId switch
+        {
+            "wep_e3_handcannon" => iconHandcannon,
+            "wep_e4_cavalry_saber" => iconCavalrySaber,
+            "wep_e4_bayonet_musket" => iconBayonetMusket,
+            "wep_e4_flintlock_pistol" => iconFlintlockPistol,
+            "wep_e4_blunderbuss" => iconBlunderbuss,
+            _ => null
+        };
+
         private void Awake()
         {
+#if UNITY_EDITOR
+            // Existing scenes predate these serialized slots. The build processor fills player copies.
+            if (!iconHandcannon) iconHandcannon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_Handcannon.png");
+            if (!iconCavalrySaber) iconCavalrySaber = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_CavalrySaber.png");
+            if (!iconBayonetMusket) iconBayonetMusket = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_BayonetMusket.png");
+            if (!iconFlintlockPistol) iconFlintlockPistol = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_FlintlockPistol.png");
+            if (!iconBlunderbuss) iconBlunderbuss = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_Blunderbuss.png");
+#endif
             hero = GetComponent<HeroVitalsAndFervor>();
             movement = GetComponent<HeroMovementController>();
             combat = GetComponent<HeroCombatController>();
@@ -316,9 +342,15 @@ namespace EpochOfWar.Combat
             else if (!uiRoot.activeSelf)
                 uiRoot.SetActive(true);
 
-            if(Keyboard.current!=null && Keyboard.current.escapeKey.wasPressedThisFrame && pauseSheet &&
-                !victoryPanel.activeSelf && hero && hero.IsAlive && !sanctuaryPanel.activeSelf)
-                {if(optionsSheet)CloseOptions();else Pause(!CampaignShell.Paused);return;}
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !sanctuary)
+            {
+                if (optionsSheet) CloseOptions();
+                else if (CampaignShell.Paused) Pause(false);
+                else if (victoryPanel.activeSelf) ReturnToWorldMapFromVictory();
+                else if (!victoryRecorded && hero && hero.IsAlive && pauseSheet) Pause(true);
+                return;
+            }
             if(CampaignShell.Paused){Time.timeScale=0;return;}
             if(goal)goal.text=field?(field.ProtectedNow?(LocalizationService.IsEnglish?"[Guard] ":"【掩护】 "):"")+field.Objective():siege && siege.Active?siege.Objective():"";
             float now = Time.unscaledTime;
@@ -336,12 +368,6 @@ namespace EpochOfWar.Combat
             {
                 victoryPendingShow = false;
                 ShowVictoryOverlay(victoryEarnedGold, victoryWasBoss);
-            }
-            var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !sanctuary)
-            {
-                RequestReturnToMap(now);
-                return;
             }
             if (victoryPanel && victoryPanel.activeSelf && keyboard != null &&
                 (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame ||
@@ -505,6 +531,23 @@ namespace EpochOfWar.Combat
                     nearest = distance;
                 }
             }
+
+            customBoss = null;
+            nearest = float.PositiveInfinity;
+            foreach (MonoBehaviour candidateMb in FindObjectsByType<MonoBehaviour>(UnityEngine.FindObjectsSortMode.None))
+            {
+                if (!candidateMb || candidateMb.gameObject.scene != gameObject.scene || !candidateMb.isActiveAndEnabled)
+                    continue;
+                if (candidateMb is not IBossEncounter candidate || !candidate.IsAlive ||
+                    (!candidate.IsActive && candidate.CurrentHp == candidate.MaxHp))
+                    continue;
+                float distance = ((Vector2)(candidateMb.transform.position - hero.transform.position)).sqrMagnitude;
+                if (distance < nearest)
+                {
+                    customBoss = candidate;
+                    nearest = distance;
+                }
+            }
         }
 
         private void UpdateHero()
@@ -519,6 +562,7 @@ namespace EpochOfWar.Combat
             string weaponId = hero.EquippedMeleeWeaponId;
             Sprite equippedIcon = weaponId switch
             {
+                "wep_e4_cavalry_saber" or "wep_e4_bayonet_musket" => ResolveLateWeaponSprite(weaponId),
                 "wep_e1_gladius" => iconGladius,
                 "wep_e1_bronze_axe" => iconLabrys,
                 "wep_e2_longsword" => iconLongsword ? iconLongsword : iconGladius,
@@ -545,8 +589,14 @@ namespace EpochOfWar.Combat
             if (rangedIcon)
             {
                 string rId = hero.EquippedRangedWeaponId;
-                Sprite rIcon = (rId == "wep_e3_arquebus" || rId == "wep_e3_handcannon") && iconArquebus ? iconArquebus :
-                    rId == "wep_e2_arbalest" && iconArbalest ? iconArbalest : iconBow;
+                Sprite rIcon = rId switch
+                {
+                    "wep_e3_handcannon" or "wep_e4_flintlock_pistol" or "wep_e4_blunderbuss" => ResolveLateWeaponSprite(rId),
+                    "wep_e3_arquebus" => iconArquebus,
+                    "wep_e2_arbalest" when iconArbalest => iconArbalest,
+                    _ => iconBow
+                };
+                if (rangedFallback) rangedFallback.enabled = !rIcon;
                 rangedIcon.sprite = rIcon;
                 rangedIcon.enabled = rIcon;
             }
@@ -617,20 +667,15 @@ namespace EpochOfWar.Combat
             hudTooltipPanel.SetActive(true);
         }
 
+        private void UpdatePhaseBadge()
+        {
+            phaseBadge.SetActive(BossPhaseTwo);
+            if (BossPhaseTwo)
+                phaseBadgeLabel.text = LocalizationService.Get("hud.boss.phase_two");
+        }
+
         private void UpdateBoss()
         {
-            if(field && field.fighters.Length>0){
-                var unit=System.Array.Find(field.fighters,u=>u.kind>=4 && u.isActiveAndEnabled && u.IsAlive);
-                if(!unit){bossPanel.SetActive(false);return;}
-                bool changed=lateBoss!=unit;lateBoss=unit;
-                bossPanel.SetActive(true);poisePanel.SetActive(false);phaseBadge.SetActive(false);
-                bool en=LocalizationService.IsEnglish;
-                string title=unit.kind switch{6=>en?"Constantine XI":"君士坦丁十一世",7=>en?"Ney":"内伊元帅",4=>en?"Officer":"掷弹军官",_=>en?"Commander":"指挥官"};
-                int phase=(unit.kind>=6?unit.SecondPhase:unit.CurrentHp*2<=unit.MaxHp)?2:1;
-                bossName.text=$"{title}   HP {unit.CurrentHp}/{unit.MaxHp}   {(en?"Phase":"阶段")} {phase}";
-                if(changed)bossHpBar.ResetFill(BossHealthRatio);
-                bossHpBar.UpdateFill(BossHealthRatio);return;
-            }
             if (cannaeBoss && cannaeBoss.IsAlive)
             {
                 bossPanel.SetActive(true);
@@ -643,7 +688,7 @@ namespace EpochOfWar.Combat
                 }
 
                 bossName.text = LocalizationService.Get("hud.boss.cannae.name");
-                phaseBadge.SetActive(false);
+                UpdatePhaseBadge();
                 bossHpBar.UpdateFill(BossHealthRatio);
                 return;
             }
@@ -661,13 +706,34 @@ namespace EpochOfWar.Combat
                 }
 
                 bossName.text = LocalizationService.Get("hud.boss.agincourt.name");
-                phaseBadge.SetActive(false);
+                UpdatePhaseBadge();
                 bossHpBar.UpdateFill(BossHealthRatio);
                 return;
             }
 
             shownCannaeBoss = null;
             shownAgincourtBoss = null;
+            if (customBoss != null && customBoss.IsAlive)
+            {
+                bossPanel.SetActive(true);
+                poisePanel.SetActive(false);
+                if (shownCustomBoss != customBoss)
+                {
+                    shownCustomBoss = customBoss;
+                    shownElite = null;
+                    bossHpBar.ResetFill(BossHealthRatio);
+                }
+
+                string key = string.IsNullOrEmpty(customBoss.BossNameLocalizationKey)
+                    ? "hud.boss." + customBoss.BossId
+                    : customBoss.BossNameLocalizationKey;
+                bossName.text = LocalizationService.Get(key);
+                UpdatePhaseBadge();
+                bossHpBar.UpdateFill(BossHealthRatio);
+                return;
+            }
+
+            shownCustomBoss = null;
             if (campaignElite && campaignElite.IsAlive)
             {
                 bossPanel.SetActive(true);
@@ -678,10 +744,16 @@ namespace EpochOfWar.Combat
                     bossHpBar.ResetFill(BossHealthRatio);
                 }
 
-                bossName.text = LocalizationService.Get("hud.boss." + CampaignField.FighterId(campaignElite.kind));
-                phaseBadge.SetActive(BossPhaseTwo);
-                if (BossPhaseTwo)
-                    phaseBadgeLabel.text = LocalizationService.Get("hud.boss.phase_two");
+                string id = CampaignField.FighterId(campaignElite.kind);
+                bossName.text = LocalizationService.Get(id switch
+                {
+                    "boss_e3_constantine_xi" => "boss.constantine_xi",
+                    "boss_e4_marshal_ney" => "boss.marshal_ney",
+                    "enm_e4_bridge_cmd" => "boss.bridge_commander",
+                    "enm_e4_elite_grenadier_officer" => "boss.guard_officer",
+                    _ => "hud.boss." + id
+                });
+                UpdatePhaseBadge();
                 bossHpBar.UpdateFill(BossHealthRatio);
                 return;
             }
@@ -741,7 +813,8 @@ namespace EpochOfWar.Combat
                 _ => "hud.boss.elite.immortal.name"
             };
             bossName.text = LocalizationService.Get(eliteNameKey);
-            phaseBadge.SetActive(false);
+            if (elite.EnemyId.StartsWith("enm_e1_")) phaseBadge.SetActive(false);
+            else UpdatePhaseBadge();
             bossHpBar.UpdateFill(BossHealthRatio);
             poiseBar.UpdateFill((float)elite.CurrentPoise / Mathf.Max(1, elite.MaxPoise));
         }
@@ -779,15 +852,20 @@ namespace EpochOfWar.Combat
             if(RunStateService.Active?.FieldActive==true && FindObjectOfType<SiegeProgress>())return;
             stageSpoilsGold += Mathf.Max(0, reward);
             if (GameDataLoader.BalancePreview && hero) hero.Gold += Mathf.Max(0, reward);
-            bool isBoss = id == "boss_e1_hannibal" || id == "boss_e2_agincourt";
+            bool isBoss = id is "boss_e1_hannibal" or "boss_e2_agincourt" or
+                "boss_e3_constantine_xi" or "boss_e4_marshal_ney";
             if (!isElite && !isBoss)
                 return;
 
             string stageKey = StageKey();
-            bool isBossStage = stageKey == "agincourt" || stageKey == "cannae";
-            string key = id == "boss_e2_agincourt" ? "hud.toast.boss_slain.agincourt" :
+            bool isBossStage = stageKey is "agincourt" or "cannae" or "st_romanus" or "waterloo";
+            string key = id == "boss_e3_constantine_xi" ? "hud.toast.boss_slain.st_romanus" :
+                id == "boss_e4_marshal_ney" ? "hud.toast.boss_slain.waterloo" :
+                id == "boss_e2_agincourt" ? "hud.toast.boss_slain.agincourt" :
                 isBoss ? "hud.toast.boss_slain.cannae" : stageKey switch
             {
+                "la_haye_sainte" => "hud.toast.elite_slain.la_haye_sainte",
+                "iron_bridge" => "hud.toast.elite_slain.iron_bridge",
                 "alesia" => "hud.toast.elite_slain.alesia",
                 "thermopylae" => "hud.toast.elite_slain.thermopylae",
                 "orleans" => "hud.toast.elite_slain.orleans",
@@ -801,7 +879,8 @@ namespace EpochOfWar.Combat
 
             // On Boss stages (Agincourt / Cannae), defeating a mid-stage elite (e.g. RainCommander)
             // must NEVER lock hero movement or end the stage before the actual Boss fight!
-            if (isBossStage && !isBoss)
+            // CampaignField owns exit objectives and victory persistence.
+            if (field || (isBossStage && !isBoss))
                 return;
 
             if (Application.isPlaying && !victoryRecorded)
@@ -823,36 +902,31 @@ namespace EpochOfWar.Combat
                 SceneManager.LoadScene("WorldMap_Main");
         }
 
-        private void RequestReturnToMap(float now)
+        private void RetryCheckpoint()
         {
-            if (victoryRecorded)
-            {
-                ReturnToWorldMapFromVictory();
-                return;
-            }
+            Pause(false);
+            // AresStatueSavepoint sets the hero anchor after a successful save.
+            if (hero && hero.isActiveAndEnabled && !string.IsNullOrEmpty(hero.LastCheckpointId))
+                hero.RespawnAtLastCheckpoint();
+            else
+                SceneManager.LoadScene(gameObject.scene.name);
+        }
 
-            if (exitPromptUntil <= now)
-            {
-                exitPromptUntil = now + 2.8f;
-                ShowToast(LocalizationService.Get("hud.toast.exit_battle"));
-                return;
-            }
-
-            if (!Application.isPlaying)
-                return;
-
+        private void LeaveBattle(bool mainMenu)
+        {
             try
             {
                 RunStateService.Active?.SetPendingBattleSuspended(true);
             }
             catch (System.IO.IOException)
             {
-                exitPromptUntil = 0f;
                 ShowToast(LocalizationService.Get("hud.toast.save_retry"));
                 return;
             }
 
-            ReturnToWorldMapFromVictory();
+            Pause(false);
+            CampaignShell.Started = !mainMenu;
+            SceneManager.LoadScene("WorldMap_Main");
         }
 
         private void ShowVictoryOverlay(int spoilsGold, bool isBoss)
@@ -862,8 +936,10 @@ namespace EpochOfWar.Combat
             if (!victoryPanel)
                 return;
 
-            string stageTitle = StageKey() switch
+            string stage = StageKey();
+            string stageTitle = stage switch
             {
+                "st_romanus" or "la_haye_sainte" or "iron_bridge" or "waterloo" => LocalizationService.Get("stage." + stage),
                 "alesia" => LocalizationService.Get("stage.Era1_Alesia.name"),
                 "cannae" => LocalizationService.Get("stage.Era1_Boss_Cannae.name"),
                 "thermopylae" => LocalizationService.Get("stage.Era1_Thermopylae.name"),
@@ -874,10 +950,11 @@ namespace EpochOfWar.Combat
                 "golden_horn" => LocalizationService.Get("stage.Era3_GoldenHorn.name"),
                 _ => string.Empty
             };
-            string bossTitleKey = StageKey() == "agincourt" ? "boss.victory.era2.title" : "boss.victory.title";
-            string bossSubKey = StageKey() == "agincourt" ? "boss.victory.era2.subtitle" : "boss.victory.subtitle";
-            string headline = LocalizationService.Get(isBoss ? bossTitleKey : "battle.victory.title");
-            victoryTitleLabel.text = string.IsNullOrEmpty(stageTitle) || isBoss ? headline : $"{stageTitle} · {headline}";
+            bool lateBossStage = stage is "st_romanus" or "waterloo";
+            string bossTitleKey = stage == "agincourt" ? "boss.victory.era2.title" : "boss.victory.title";
+            string bossSubKey = stage == "agincourt" ? "boss.victory.era2.subtitle" : "boss.victory.subtitle";
+            string headline = LocalizationService.Get(isBoss && !lateBossStage ? bossTitleKey : "battle.victory.title");
+            victoryTitleLabel.text = string.IsNullOrEmpty(stageTitle) || (isBoss && !lateBossStage) ? headline : $"{stageTitle} · {headline}";
             GameTypography.StyleEpicTitle(victoryTitleLabel, 32, Gold);
 
             victorySpoilsLabel.text = LocalizationService.Format("battle.victory.spoils", spoilsGold);
@@ -887,7 +964,7 @@ namespace EpochOfWar.Combat
             if (victorySmokeLabel && run?.State != null)
             {
                 if (isBoss)
-                    victorySmokeLabel.text = LocalizationService.Get(bossSubKey);
+                    victorySmokeLabel.text = LocalizationService.Get(lateBossStage ? "hud.toast.boss_slain." + stage : bossSubKey);
                 else if (run.IsWarSmokeFull)
                     victorySmokeLabel.text = LocalizationService.Get("battle.victory.smoke_full");
                 else
@@ -907,7 +984,19 @@ namespace EpochOfWar.Combat
 
         private string StageKey()
         {
-            string scene = gameObject.scene.name ?? string.Empty;
+            return StageKeyForScene(gameObject.scene.name);
+        }
+
+        public static string StageKeyForScene(string scene)
+        {
+            switch (scene)
+            {
+                case "Era3_Boss_StRomanus": return "st_romanus";
+                case "Era4_LaHayeSainte": return "la_haye_sainte";
+                case "Era4_IronBridgeTrench": return "iron_bridge";
+                case "Era4_Boss_Waterloo": return "waterloo";
+                case null: return string.Empty;
+            }
             if (scene.IndexOf("GoldenHorn", System.StringComparison.OrdinalIgnoreCase) >= 0)
                 return "golden_horn";
             if (scene.IndexOf("Theodosian", System.StringComparison.OrdinalIgnoreCase) >= 0)
@@ -932,19 +1021,14 @@ namespace EpochOfWar.Combat
             RefreshStaticLabels();
             UpdateHero();
             UpdateBoss();
-            if(pauseSheet){
-                bool en=LocalizationService.IsEnglish;
-                string[] captions=en?new[]{"PAUSED","Resume","Settings & controls","Retry checkpoint","Main menu","Quit"}:
-                    new[]{"战斗暂停","继续战斗","设置与按键","从检查点重试","返回主菜单","退出游戏"};
-                var texts=pauseSheet.GetComponentsInChildren<Text>(true);
-                for(int i=0;i<Mathf.Min(captions.Length,texts.Length);i++)texts[i].text=captions[i];
-            }
             if(optionsSheet)OpenOptions();
             else ShowToast(LocalizationService.Get("hud.toast.lang_switched"));
         }
 
         private void RefreshStaticLabels()
         {
+            foreach (var entry in pauseLabels)
+                entry.Value.text = LocalizationService.Get(entry.Key);
             sanctuaryTitle.text = LocalizationService.Get("shrine.ares.title");
             GameTypography.StyleEpicTitle(sanctuaryTitle, 32, Gold);
             for (int i = 0; i < sanctuaryOptions.Length; i++)
@@ -964,8 +1048,6 @@ namespace EpochOfWar.Combat
                 string stage = StageKey();
                 if (!string.IsNullOrEmpty(stage))
                     telemetryLabel.text = LocalizationService.Get("hud.telemetry." + stage);
-                else if (gameObject.scene.name.StartsWith("Era4_") || gameObject.scene.name=="Era3_Boss_StRomanus")
-                    telemetryLabel.text = gameObject.scene.name+"   |   A/D  Move    Space  Jump    S  Drop    J  Attack    F  Interact";
                 if (stage.Length > 0 || gameObject.scene.name.StartsWith("Era3_") || gameObject.scene.name.StartsWith("Era4_"))
                     telemetryLabel.text += "   |   " + LocalizationService.Get("hud.exit_battle_key");
             }
@@ -1137,22 +1219,29 @@ namespace EpochOfWar.Combat
             goal.color=Gold;goal.raycastTarget=false;
             var sheet=Mount(root,"Pause menu",Vector2.one*.5f,Vector2.zero,new Vector2(820,580),sanctuaryTablet);
             pauseSheet=sheet.gameObject;
-            bool english=LocalizationService.IsEnglish;
-            Label(sheet,"Paused",english?"PAUSED":"战斗暂停",new Vector2(0,221),new Vector2(600,56),34).color=Gold;
-            void Entry(int y,string name,UnityEngine.Events.UnityAction cb){
-                var row=Rect(sheet,name,Vector2.one*.5f,new Vector2(0,y),new Vector2(420,56));
-                var image=Graphic(row,toastRibbon?Color.white:Bronze);image.sprite=toastRibbon;image.raycastTarget=true;
-                var button=row.gameObject.AddComponent<Button>();button.targetGraphic=image;button.onClick.AddListener(cb);
-                Label(row,"Action",name,Vector2.zero,new Vector2(400,48),24).raycastTarget=false;
+            pauseLabels.Clear();
+            var title = Label(sheet, "Paused", "", new Vector2(0, 221), new Vector2(600, 56), 34);
+            title.color = Gold;
+            pauseLabels.Add("pause.title", title);
+            void Entry(int y, string key, UnityEngine.Events.UnityAction action)
+            {
+                var row = Rect(sheet, key, Vector2.one * .5f, new Vector2(0, y), new Vector2(420, 56));
+                var image = Graphic(row, toastRibbon ? Color.white : Bronze);
+                image.sprite = toastRibbon;
+                image.raycastTarget = true;
+                var button = row.gameObject.AddComponent<Button>();
+                button.targetGraphic = image;
+                button.onClick.AddListener(action);
+                var caption = Label(row, "Action", "", Vector2.zero, new Vector2(400, 48), 24);
+                caption.raycastTarget = false;
+                pauseLabels.Add(key, caption);
             }
-            Entry(145,english?"Resume":"继续战斗",()=>Pause(false));
-            Entry(70,english?"Settings & controls":"设置与按键",OpenOptions);
-            Entry(-5,english?"Retry checkpoint":"从检查点重试",()=>{Pause(false);SceneManager.LoadScene(gameObject.scene.name);});
-            Entry(-80,english?"Main menu":"返回主菜单",()=>{
-                try { RunStateService.Active?.SetPendingBattleSuspended(true); }
-                catch (System.IO.IOException) { ShowToast(LocalizationService.Get("hud.toast.save_retry")); return; }
-                Pause(false);CampaignShell.Started=false;SceneManager.LoadScene("WorldMap_Main");});
-            Entry(-155,english?"Quit":"退出游戏",()=>{Pause(false);Application.Quit();});
+            Entry(150, "pause.resume", () => Pause(false));
+            Entry(88, "pause.controls", OpenOptions);
+            Entry(26, "pause.retry_checkpoint", RetryCheckpoint);
+            Entry(-36, "pause.return_map", () => LeaveBattle(false));
+            Entry(-98, "pause.main_menu", () => LeaveBattle(true));
+            Entry(-160, "pause.quit", () => { Pause(false); Application.Quit(); });
             pauseSheet.SetActive(false);
             RefreshStaticLabels();
 
@@ -1169,7 +1258,7 @@ namespace EpochOfWar.Combat
             var root=(RectTransform)uiRoot.transform;
             var pane=Mount(root,"Options",Vector2.one*.5f,Vector2.zero,new Vector2(1360,840),sanctuaryTablet);
             optionsSheet=pane.gameObject;
-            Label(pane,"Title",LocalizationService.IsEnglish?"Settings & controls":"设置与按键",new Vector2(0,318),new Vector2(800,60),34).color=Gold;
+            Label(pane,"Title",LocalizationService.Get("pause.controls"),new Vector2(0,318),new Vector2(800,60),34).color=Gold;
             GameOptions.Draw((x,y,t,key)=>{
                 var text=Label(pane,"Binding",t,new Vector2(x,y),new Vector2(key?170:350,46),25);
                 text.color=key?Gold:Cream;

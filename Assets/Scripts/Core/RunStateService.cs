@@ -674,8 +674,15 @@ namespace EpochOfWar.Core
 
         public bool HasPlayableCombatScene(string stageId)
         {
-            if (data.Trial != null && (stageId == "Era3_Boss_StRomanus" || stageId == "Era4_Boss_Waterloo" ||
-                stageId == "Era4_LaHayeSainte" || stageId == "Era4_IronBridgeTrench")) return true;
+            if (stageId == "Era3_Boss_StRomanus" || stageId == "Era4_Boss_Waterloo" ||
+                stageId == "Era4_LaHayeSainte" || stageId == "Era4_IronBridgeTrench")
+            {
+#if UNITY_EDITOR
+                return UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>($"Assets/Scenes/{stageId}.unity") != null;
+#else
+                return Application.CanStreamedLevelBeLoaded(stageId);
+#endif
+            }
             return stageId == "Era1_Thermopylae" || stageId == "Era1_Alesia" ||
                 stageId == "Era1_Boss_Cannae" || stageId == "Era2_RainSiegeBridge" ||
                 stageId == "Era2_BurningKeep" || stageId == "Era2_Boss_Agincourt" ||

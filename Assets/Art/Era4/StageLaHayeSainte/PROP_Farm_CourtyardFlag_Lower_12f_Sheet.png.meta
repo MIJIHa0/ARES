@@ -43,7 +43,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 0
   alignment: 0
@@ -95,7 +95,259 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites: []
+    sprites:
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F01
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 192
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b1357223afcca6342a2156aca8044224
+      internalID: 1882237421
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F02
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 192
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 181d9bbb706b7d541bcba75a661f8840
+      internalID: 362901617
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F03
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 192
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b192ebbf0b0486b4da2a7b4a63027cff
+      internalID: -1791464448
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F04
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 192
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9d15b1baf3c9dde4ab901a81730087d4
+      internalID: 236485151
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F05
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 96
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c6de8746d9766b446b3e372a3b6c6d43
+      internalID: -194959444
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F06
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 96
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a2c0569065a496d4b99b951db8e6bb88
+      internalID: -348515976
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F07
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 96
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: da7512893925b5649b837031811cb8cc
+      internalID: -1823286985
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F08
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 96
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a48e5d3696ac0b946abb5c19a5cef182
+      internalID: -1422753233
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F09
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2121e9531c48b5342a21313cef1ba95f
+      internalID: 1013775575
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F10
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 0
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d254c7119ee0aae4c9d8b73c94302079
+      internalID: 268149317
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F11
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 0
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2b299705a0f02074cb0f38003ffb8f33
+      internalID: -600722561
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F12
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 0
+        width: 48
+        height: 96
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a3a316ff7c4818b4b81b934052436d0e
+      internalID: 87457879
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     physicsShape: []
     bones: []
@@ -108,7 +360,19 @@ TextureImporter:
     secondaryTextures:
     - texture: {fileID: 2800000, guid: 33921309cbced6f44861fec77ef19ed4, type: 3}
       name: _NormalMap
-    nameFileIdTable: {}
+    nameFileIdTable:
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F01: 1882237421
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F02: 362901617
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F03: -1791464448
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F04: 236485151
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F05: -194959444
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F06: -348515976
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F07: -1823286985
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F08: -1422753233
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F09: 1013775575
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F10: 268149317
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F11: -600722561
+      PROP_Farm_CourtyardFlag_Lower_12f_Sheet_F12: 87457879
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

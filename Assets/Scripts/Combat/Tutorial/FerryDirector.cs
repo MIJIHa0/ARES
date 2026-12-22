@@ -13,9 +13,22 @@ namespace EpochOfWar.Combat
     {
         public HeroVitalsAndFervor hero;
         public GameObject west,east,beaconFire,statueFire;
+        public SpriteRenderer beaconRenderer;
+        public Sprite beaconOffSprite;
+        public Sprite[] beaconLitFrames;
+        public Sprite[] courierIdleFrames;
+        public Sprite[] courierRunFrames;
         bool drilling;
         int rackIndex, tray, drillHp, drillEnergy, drillAmmo;
         string previousMelee, previousRanged;
+        CombatHudController hud;
+        SpriteRenderer courierRenderer;
+        float courierTimer;
+        bool courierWasMoving, courierFaceRight = true;
+        bool beaconOn;
+        float beaconTime;
+        bool escDeferred;
+
         void Drill()
         {
             if (!drilling)
@@ -37,6 +50,7 @@ namespace EpochOfWar.Combat
             Health(50,hero.MaxArrows,tray==0?100:0);
             Place(102);
             SetPage(Page.Play);
+            overlayDirty=true;
         }
         void EndDrill()
         {
@@ -47,6 +61,7 @@ namespace EpochOfWar.Combat
             training.State.activeItems=new[]{new ActiveItemSlotState(),new ActiveItemSlotState()};
             Health(drillHp,drillAmmo,drillEnergy);
             Place(103);
+            overlayDirty=true;
         }
         public Transform messenger;
         public float X => hero.transform.position.x;
@@ -71,11 +86,12 @@ namespace EpochOfWar.Combat
             targets=GetComponentsInChildren<FerryTarget>(true);
             move=hero.GetComponent<HeroMovementController>();
             combat=hero.GetComponent<HeroCombatController>();
+            hud=hero.GetComponent<CombatHudController>();
+            courierRenderer=messenger?messenger.GetComponentInChildren<SpriteRenderer>(true):null;
             original=RunStateService.Active;
             training=new RunStateService(null,Path.Combine(Application.persistentDataPath,"ferry_loan_v2.json"));
             RunStateService.SwapForTraining(training);
             p=FerryProgress.Read();
-            if (!GameDataLoader.BalancePreview) { SetPage(Page.Invalid); return; }
             var run=training.StartNewCampaign(21);
             run.ownedWeaponIds=new[]{Spear,Sword,"wep_e1_bronze_axe","wep_e1_recurve_bow"};
             run.equippedMeleeWeaponId=Sword;
@@ -84,25 +100,38 @@ namespace EpochOfWar.Combat
             CombatEventBus.OnFervorSkillCast+=Skill;
             CombatEventBus.OnHeroArrowReleased+=Flat;
             CombatEventBus.OnHeroAimedArrowReleased+=Aim;
-            combat.IsPrimaryClickOverHud=pos=>page!=Page.Play || pos.y>Screen.height*.84f || pos.y<Screen.height*.18f;
+            if (beaconRenderer != null && beaconOffSprite != null)
+                beaconRenderer.sprite = beaconOffSprite;
+            if (beaconFire) beaconFire.SetActive(false);
+            combat.IsPrimaryClickOverHud=IsPointerOverFerryHud;
         }
         void Start()
         {
-            if (page==Page.Invalid) return;
+            BuildOverlayUi();
             if (p!=null && !reload) SetPage(Page.Resume);
             else Begin();
             reload=false;
+            combat.IsPrimaryClickOverHud=IsPointerOverFerryHud;
         }
         void OnDestroy()
         {
-            move.DroppedThrough-=Drop;
-            combat.MeleeConnected-=Hit;
+            if (move) move.DroppedThrough-=Drop;
+            if (combat) { combat.MeleeConnected-=Hit; combat.IsPrimaryClickOverHud=null; }
             CombatEventBus.OnFervorSkillCast-=Skill;
             CombatEventBus.OnHeroArrowReleased-=Flat;
             CombatEventBus.OnHeroAimedArrowReleased-=Aim;
             if (RunStateService.Active==training) RunStateService.SwapForTraining(original);
             CampaignShell.Paused=false;
             Time.timeScale=1;
+            if (overlayCanvasGo) Destroy(overlayCanvasGo);
+        }
+        bool IsPointerOverFerryHud(Vector2 screenPosition)
+        {
+            if (page!=Page.Play) return true;
+            if (screenPosition.y>Screen.height*.84f || screenPosition.y<Screen.height*.18f) return true;
+            if (UnityEngine.EventSystems.EventSystem.current!=null &&
+                UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) return true;
+            return false;
         }
         void SetPage(Page next)
         {
@@ -110,6 +139,18 @@ namespace EpochOfWar.Combat
             page=next;
             CampaignShell.Paused=page!=Page.Play;
             Time.timeScale=CampaignShell.Paused?0:oldScale;
+            if (next!=Page.Play) signal=0f;
+            if (combat!=null) combat.IsPrimaryClickOverHud=IsPointerOverFerryHud;
+            overlayDirty=true;
+        }
+        void HandleEscape()
+        {
+            if (page==Page.Play) SetPage(Page.Pause);
+            else if (page==Page.Resume || page==Page.Invalid || page==Page.Failed) Exit();
+            else if (page==Page.Table) SetPage(Page.Pause);
+            else if (page==Page.Journal || page==Page.Help) SetPage(back);
+            else SetPage(Step==23?Page.Table:Page.Play);
+            overlayDirty=true;
         }
         void Exit(bool title=false)
         {
@@ -119,6 +160,7 @@ namespace EpochOfWar.Combat
             RunStateService.SwapForTraining(original);
             CampaignShell.Paused=false;
             Time.timeScale=1;
+            if (overlayCanvasGo) overlayCanvasGo.SetActive(false);
             SceneManager.LoadScene("WorldMap_Main");
         }
         void Retry()
@@ -128,6 +170,7 @@ namespace EpochOfWar.Combat
             p.Save();
             reload=true;
             leaving=true;
+            if (overlayCanvasGo) overlayCanvasGo.SetActive(false);
             SceneManager.LoadScene("Tutorial_Ferry");
         }
         void Place(float x,float y=.08f)
@@ -142,6 +185,37 @@ namespace EpochOfWar.Combat
             hero.ApplySaveData(new CheckpointSaveData{heroMaxHp=100,heroHp=hp,heroArrows=ammo});
             hero.Fervor.SetPoints(energy);
         }
+        void SetBeacon(bool on)
+        {
+            beaconOn=on;
+            beaconTime=0f;
+            if (beaconFire) beaconFire.SetActive(on);
+            if (beaconRenderer)
+            {
+                Sprite s=null;
+                if (on && beaconLitFrames!=null && beaconLitFrames.Length>0) s=beaconLitFrames[0];
+                else if (beaconOffSprite!=null) s=beaconOffSprite;
+                if (s!=null) beaconRenderer.sprite=s;
+            }
+        }
+        void AnimateBeacon(float dt)
+        {
+            if (!beaconOn || beaconRenderer==null || beaconLitFrames==null || beaconLitFrames.Length==0) return;
+            beaconTime+=dt;
+            int frame=Mathf.FloorToInt(beaconTime*12f)%beaconLitFrames.Length;
+            if (beaconLitFrames[frame]!=null) beaconRenderer.sprite=beaconLitFrames[frame];
+        }
+        void PlayCourier(Sprite[] frames, float fps)
+        {
+            if (courierRenderer==null) return;
+            if (frames!=null && frames.Length>0)
+            {
+                int idx=Mathf.FloorToInt(courierTimer*fps)%frames.Length;
+                if (frames[idx]!=null && courierRenderer.sprite!=frames[idx])
+                    courierRenderer.sprite=frames[idx];
+            }
+            courierRenderer.flipX=!courierFaceRight;
+        }
         void Begin()
         {
             p??=new FerryProgress();
@@ -149,12 +223,14 @@ namespace EpochOfWar.Combat
             Place(Spawn[Step],Step==2?1.34f:Step==3?2.8f:.08f);
             startArrows=hero.MaxArrows;
             west.SetActive(p.rope);
-            statueFire.SetActive(p.lit);beaconFire.SetActive(p.beacon);
+            if (statueFire) statueFire.SetActive(p.lit);
+            SetBeacon(p.beacon);
             if (Step==12) hero.TryConsumeArrow();
             if (Step==19) hero.Fervor.SetPoints(25);
             if (Step==22 && p.anchorHp>0) Health(p.anchorHp,p.anchorAmmo,p.anchorEnergy);
             if (Step==23) SetPage(Page.Table);
             Prepare();
+            overlayDirty=true;
         }
         void Prepare()
         {
@@ -162,10 +238,11 @@ namespace EpochOfWar.Combat
             foreach (var t in targets)
             {
                 bool active=t.id==Step || t.id==9 && Step==10 || t.id==18 && Step==19 && hero.Fervor.Points<25 ||
-                    t.id==16 && Step>=13 && Step<=16 && !p.rope ||
+                    t.id==16 && (Step>=13 && Step<=16 && !p.rope || p.rope && Step>=16) ||
+                    t.id==27 && Step==22 ||
                     t.id>=24 && t.id<=28 && Step==22;
-                if (t.id==16 && p.rope) active=false;
                 t.gameObject.SetActive(active);
+                if (active && t.id==16 && p.rope) t.Cut();
             }
             messenger.gameObject.SetActive(Step<5);
             if (Step==18) { healing=false; Health(60,hero.MaxArrows,0); }
@@ -182,6 +259,7 @@ namespace EpochOfWar.Combat
                 Health(p.anchorHp,p.anchorAmmo,p.anchorEnergy);
             }
             p.Save();
+            overlayDirty=true;
         }
         void Advance()
         {
@@ -191,6 +269,7 @@ namespace EpochOfWar.Combat
             p.Mark();
             p.step++;
             Prepare();
+            overlayDirty=true;
         }
         void Drop(){ if (Step==3 && X>=14 && X<=20) dropped=true; }
         void Flat(GameObject source,Vector3 at,float sign,WeaponData w,Sprite[] frames) => Shot(source,false);
@@ -237,32 +316,38 @@ namespace EpochOfWar.Combat
                 CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
                 p.Save();
             }
-            else if (id==28 && Step==22) T(24).gameObject.SetActive(false);
+            else if (id==28 && Step==22) T(24).Kill();
             else return false;
             return true;
         }
-        bool Guards => !T(24).isActiveAndEnabled && !T(25).isActiveAndEnabled;
+        bool Guards => !T(24).IsAlive && !T(25).IsAlive;
         void Update()
         {
             var k=Keyboard.current;
             if (leaving) return;
-            if (k!=null && k.f8Key.wasPressedThisFrame) LocalizationService.ToggleLanguage();
-            if (signal>0)
+            if (k!=null && k.f8Key.wasPressedThisFrame && (hud==null || page!=Page.Play)) LocalizationService.ToggleLanguage();
+            if (signal>0 && page==Page.Play)
             {
+                if (k!=null && k.escapeKey.wasPressedThisFrame) { SetPage(Page.Pause); return; }
                 signal-=Time.deltaTime;
                 if (signal<=0) SetPage(Page.Table);
                 return;
             }
             if (k!=null && k.escapeKey.wasPressedThisFrame)
             {
-                if (page==Page.Play) SetPage(Page.Pause);
-                else if (page==Page.Resume || page==Page.Invalid || page==Page.Failed) Exit();
-                else if (page==Page.Table) SetPage(Page.Pause);
-                else if (page==Page.Journal || page==Page.Help) SetPage(back);
-                else SetPage(Step==23?Page.Table:Page.Play);
+                if (page==Page.Play) { SetPage(Page.Pause); return; }
+                escDeferred=true;
                 return;
             }
             if (page==Page.Table && k!=null && k.spaceKey.wasPressedThisFrame) { Roll(); return; }
+            if (page==Page.Shrine && k!=null)
+            {
+                if (k.digit1Key.wasPressedThisFrame) { hero.HealToFull(); hero.RefillArrows(); p.Save(); overlayDirty=true; }
+                else if (k.digit2Key.wasPressedThisFrame) { combat.CycleMeleeWeapon(); overlayDirty=true; }
+                else if (k.digit3Key.wasPressedThisFrame) hero.Fervor.SetPoints(100);
+                else if (k.digit4Key.wasPressedThisFrame) SetPage(Page.Play);
+                else if (k.digit5Key.wasPressedThisFrame) LocalizationService.ToggleLanguage();
+            }
             if (page!=Page.Play) return;
             if (!hero.IsAlive) { SetPage(Page.Failed); return; }
             if (k!=null && k.hKey.wasPressedThisFrame)
@@ -298,10 +383,24 @@ namespace EpochOfWar.Combat
                 return;
             }
             bool use=k!=null && k.fKey.wasPressedThisFrame;
-            if (Step<=4)
+            if (Step<=4 && messenger!=null)
             {
-                var dest=new Vector3(new[]{6,7,12,17,20}[Step],new[]{2.55f,2.55f,4,1.3f,1.3f}[Step]);
-                messenger.position=Vector3.MoveTowards(messenger.position,dest,5*Time.deltaTime);
+                var dest=new Vector3(new[]{6f,7f,12f,17f,20f}[Step],new[]{1.25f,1.25f,2.7f,0f,0f}[Step]);
+                Vector3 before=messenger.position;
+                messenger.position=Vector3.MoveTowards(before,dest,5*Time.deltaTime);
+                bool moving=(messenger.position-before).sqrMagnitude>0.0000001f;
+                if (moving)
+                {
+                    if (Mathf.Abs(messenger.position.x-before.x)>0.00001f)
+                        courierFaceRight=messenger.position.x>before.x;
+                }
+                else if (hero!=null)
+                {
+                    courierFaceRight=X>=messenger.position.x;
+                }
+                if (moving!=courierWasMoving) { courierWasMoving=moving; courierTimer=0f; }
+                courierTimer+=Time.deltaTime;
+                PlayCourier(moving?courierRunFrames:courierIdleFrames,moving?13f:8f);
             }
             if (Step>=11 && Step<=17 || Step==22)
             {
@@ -314,7 +413,7 @@ namespace EpochOfWar.Combat
             }
             if (Step>=13 && Step<=16 && use && Mathf.Abs(X-60)<2)
             {
-                if (!p.lit) { p.lit=true; statueFire.SetActive(true); hero.HealToFull(); hero.RefillArrows(); }
+                if (!p.lit) { p.lit=true; if (statueFire) statueFire.SetActive(true); hero.HealToFull(); hero.RefillArrows(); }
                 else { p.visited=true; SetPage(Page.Shrine); }
                 p.Save();
             }
@@ -334,7 +433,18 @@ namespace EpochOfWar.Combat
                     if (hero.Fervor.Points>=25) T(18).gameObject.SetActive(false);
                     break;
                 case 20:
-                    if (X>93 && k!=null && k.digit1Key.wasPressedThisFrame && hero.TryUseActiveItemSlot(0) && hero.CurrentHp>50) Advance();
+                    if (X<=93 && (training.State.activeItems[0]==null || training.State.activeItems[0].charges<1 ||
+                        training.State.activeItems[0].itemId!="item_war_salve"))
+                        training.State.activeItems[0]=new ActiveItemSlotState{itemId="item_war_salve",charges=1};
+                    if (X>93 && k!=null && k.digit1Key.wasPressedThisFrame)
+                    {
+                        hero.TryUseActiveItemSlot(0);
+                        if (hero.CurrentHp>50)
+                        {
+                            training.State.activeItems[0]=new ActiveItemSlotState();
+                            Advance();
+                        }
+                    }
                     break;
                 case 21:
                     if (drilling && k!=null)
@@ -346,9 +456,9 @@ namespace EpochOfWar.Combat
                     else if (X>=111 && !drilling) Advance();
                     break;
                 case 22:
-                    if (use && p.Ignite(Guards,!T(26).isActiveAndEnabled,east.activeSelf && bridgeDelay<=0,Mathf.Abs(X-149)<2 && move.IsGrounded))
+                    if (use && p.Ignite(Guards,!T(26).IsAlive,east.activeSelf && bridgeDelay<=0,Mathf.Abs(X-149)<2 && move.IsGrounded))
                     {
-                        beaconFire.SetActive(true); p.Save(); signal=1.8f; move.MovementLocked=true;
+                        SetBeacon(true); p.Save(); signal=1.8f; move.MovementLocked=true;
                         CombatEventBus.RaiseCombatSound(CombatSound.WoodBridgeDrop);
                     }
                     break;
@@ -356,6 +466,24 @@ namespace EpochOfWar.Combat
         }
         void LateUpdate()
         {
+            if (leaving)
+            {
+                if (overlayCanvasGo) overlayCanvasGo.SetActive(false);
+                return;
+            }
+            if (escDeferred)
+            {
+                escDeferred=false;
+                HandleEscape();
+                if (leaving) return;
+            }
+            if (page!=Page.Play && !CampaignShell.Paused)
+            {
+                CampaignShell.Paused=true;
+                Time.timeScale=0f;
+            }
+            AnimateBeacon(Time.deltaTime);
+            UpdateOverlay();
             if (page!=Page.Play || p==null) return;
             float cap=Limit[Step];
             if (Step==22) cap=!Guards?131:!east.activeSelf || bridgeDelay>0?138:152;

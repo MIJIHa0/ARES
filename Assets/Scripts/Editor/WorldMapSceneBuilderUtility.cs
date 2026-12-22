@@ -15,6 +15,29 @@ using UnityEngine.UI;
 
 namespace EpochOfWar.Editor
 {
+    // Populate build copies only. No stage scene needs to be opened or saved.
+    internal sealed class LateWeaponIconBuildProcessor : UnityEditor.Build.IProcessSceneWithReport
+    {
+        public int callbackOrder => 0;
+
+        public void OnProcessScene(Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+        {
+            if (report == null) return;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var hud in root.GetComponentsInChildren<CombatHudController>(true)) Bind(hud);
+                foreach (var map in root.GetComponentsInChildren<WorldMapController>(true)) Bind(map);
+            }
+        }
+
+        private static void Bind(Component component)
+        {
+            using var so = new SerializedObject(component);
+            WorldMapSceneBuilderUtility.WireLateWeaponIcons(so);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+
     public static class WorldMapSceneBuilderUtility
     {
         public const string WorldMapScenePath = "Assets/Scenes/WorldMap_Main.unity";
@@ -131,13 +154,16 @@ namespace EpochOfWar.Editor
             so.FindProperty("heroPawnSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_HeroPawn.png");
             so.FindProperty("heroPawnEra2Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_HeroPawn_Era2.png");
             so.FindProperty("heroPawnEra3Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_HeroPawn_Era3.png");
+            so.FindProperty("heroPawnEra4Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_HeroPawn_Era4.png");
             so.FindProperty("romanStandardSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_RomanStandard.png");
             so.FindProperty("medievalStandardSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_MedievalStandard.png");
             so.FindProperty("byzantineStandardSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_ByzantineStandard.png");
+            so.FindProperty("napoleonStandardSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_NapoleonStandard.png");
             AssignArray(so.FindProperty("nodeMedallions"), LoadSheet($"{WorldMapArtDir}/UI_Map_NodeMedallions_Sheet.png"));
             so.FindProperty("bossWaxSealSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_BossWaxSeal.png");
             so.FindProperty("bossWaxSealEra2Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_BossWaxSeal_Era2.png");
             so.FindProperty("bossWaxSealEra3Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_BossWaxSeal_Era3.png");
+            so.FindProperty("bossWaxSealEra4Sprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_BossWaxSeal_Era4.png");
             AssignArray(so.FindProperty("prefWaxSeals"), LoadSheet($"{WorldMapArtDir}/UI_Map_PrefSeals_Sheet.png"));
             AssignArray(so.FindProperty("itemAndRelicIcons"), LoadSheet($"{WorldMapArtDir}/UI_ItemIcons_Sheet.png"));
             so.FindProperty("warSmokeFrameSprite").objectReferenceValue = LoadSingle($"{WorldMapArtDir}/UI_Map_WarSmokeFrame.png");
@@ -164,12 +190,22 @@ namespace EpochOfWar.Editor
             so.FindProperty("iconPartisan").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_Partisan");
             so.FindProperty("iconZweihander").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_Zweihander");
             so.FindProperty("iconArquebus").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_Arquebus");
+            WireLateWeaponIcons(so);
             so.FindProperty("iconGoldCoin").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_GoldCoin");
 
             so.ApplyModifiedPropertiesWithoutUndo();
 
             Directory.CreateDirectory(Path.GetDirectoryName(WorldMapScenePath));
             EditorSceneManager.SaveScene(scene, WorldMapScenePath);
+        }
+
+        public static void WireLateWeaponIcons(SerializedObject so)
+        {
+            so.FindProperty("iconHandcannon").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_Handcannon");
+            so.FindProperty("iconCavalrySaber").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_CavalrySaber");
+            so.FindProperty("iconBayonetMusket").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_BayonetMusket");
+            so.FindProperty("iconFlintlockPistol").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_FlintlockPistol");
+            so.FindProperty("iconBlunderbuss").objectReferenceValue = LoadHudIcon("UI_HUD_Icon_Blunderbuss");
         }
 
         private static void WireActiveItemIconsIntoCombatScenes()
@@ -204,7 +240,15 @@ namespace EpochOfWar.Editor
         private static void ConfigureBuildSettings()
         {
             var ordered = new List<string> { WorldMapScenePath };
-            foreach (string s in Era1CombatScenes)
+            // Build inclusion must not cause the HUD maintenance pass to rewrite late scenes.
+            foreach (string s in Era1CombatScenes.Concat(new[]
+            {
+                "Assets/Scenes/Era3_Boss_StRomanus.unity",
+                "Assets/Scenes/Era4_LaHayeSainte.unity",
+                "Assets/Scenes/Era4_IronBridgeTrench.unity",
+                "Assets/Scenes/Era4_Boss_Waterloo.unity",
+                "Assets/Scenes/Tutorial_Ferry.unity"
+            }))
             {
                 if (File.Exists(s) && !ordered.Contains(s))
                     ordered.Add(s);

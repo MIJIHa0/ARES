@@ -43,7 +43,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 0
   alignment: 0
@@ -95,7 +95,259 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites: []
+    sprites:
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F01
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 224
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 4cf8d926036025648859cbd82c6ceee5
+      internalID: 1818544270
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F02
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 224
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 30e464ef704a967489573952a9d5bb3d
+      internalID: -1634553406
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F03
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 224
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a59ef6df81041ff428596e876fc43f01
+      internalID: 135659894
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F04
+      rect:
+        serializedVersion: 2
+        x: 336
+        y: 224
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c6ca9bf01bc5b7a45be032f0fb05752c
+      internalID: 358818835
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F05
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 112
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d75d8db7d0697e645b84cdebe02bf3d9
+      internalID: 374300979
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F06
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 112
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: baed0f0fd1bf2104cb1f80f569947e82
+      internalID: 97229352
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F07
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 112
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ec319e4b685ff2047a7ce8926c68ea11
+      internalID: -1610657555
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F08
+      rect:
+        serializedVersion: 2
+        x: 336
+        y: 112
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 85cc5ce7c62b9be44b0cd4df1dc7745e
+      internalID: -1513269983
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F09
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bf64dbeb35727484daaa177ad3e198a5
+      internalID: 1320628000
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F10
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 0
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 61ea8a6afd87ac641bc085a560cd933a
+      internalID: 1499946442
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F11
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 0
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 4eba73687b485b34bb18ceb57a588fac
+      internalID: -2065563541
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F12
+      rect:
+        serializedVersion: 2
+        x: 336
+        y: 0
+        width: 112
+        height: 112
+      alignment: 9
+      pivot: {x: 0.12, y: 0.25}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0b29b11398a92ea409a3f841eb335c4a
+      internalID: 827280527
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     physicsShape: []
     bones: []
@@ -108,7 +360,19 @@ TextureImporter:
     secondaryTextures:
     - texture: {fileID: 2800000, guid: cfa43e4e9c42e8d4d8d78a096d389778, type: 3}
       name: _NormalMap
-    nameFileIdTable: {}
+    nameFileIdTable:
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F01: 1818544270
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F02: -1634553406
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F03: 135659894
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F04: 358818835
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F05: 374300979
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F06: 97229352
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F07: -1610657555
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F08: -1513269983
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F09: 1320628000
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F10: 1499946442
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F11: -2065563541
+      PROP_IronBridge_Drawbridge_Falling_12f_Sheet_F12: 827280527
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

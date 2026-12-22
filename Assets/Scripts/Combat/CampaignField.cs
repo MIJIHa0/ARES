@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
@@ -16,7 +16,51 @@ namespace EpochOfWar.Combat
     public SpriteRenderer cart,signal,lever;
     public Sprite changed;
     public SpriteRenderer wood,mark;
-    public Sprite cracked;
+    public CampaignEffects effects = new CampaignEffects();
+    public Sprite cracked, destroyed, fenceDown;
+    public SpriteRenderer eastFence, middleLeaf, finalLeaf;
+    public Sprite[] minecart, winch, fallingBridge, beacon, lowerFlag;
+    public GameObject beaconGlow;
+    float middleStart = -1, flagStart = float.PositiveInfinity;
+    const float DropSeconds = .9f;
+
+    void FinishSpan(bool final)
+    {
+        transform.Find(final ? "Final span" : "Middle span").gameObject.SetActive(true);
+        var leaf = final ? finalLeaf : middleLeaf;
+        if (leaf) leaf.enabled = false;
+        if (!final) { middleStart = -1; return; }
+        lever.sprite = changed;
+        cleared = true;
+        lowering = false;
+        if (beaconGlow) beaconGlow.SetActive(true);
+        CampaignEffects.Pose(signal, beacon, 0);
+    }
+
+    void AnimateProps()
+    {
+        if (farm)
+        {
+            if (door && eastFence) eastFence.sprite = fenceDown;
+            if (wave >= 3 && wave <= 5 && float.IsPositiveInfinity(flagStart)) flagStart = Time.time;
+            if (Time.time >= flagStart) CampaignEffects.Pose(signal, lowerFlag, Time.time - flagStart);
+            return;
+        }
+        if (!bridge) return;
+        if (middleStart >= 0)
+        {
+            float t = (Time.time - middleStart) / DropSeconds;
+            CampaignEffects.Pose(middleLeaf, fallingBridge, t);
+            if (t >= 1) FinishSpan(false);
+        }
+        if (lowering)
+        {
+            float t = 1 - (settles - Time.time) / DropSeconds;
+            CampaignEffects.Pose(lever, winch, t);
+            CampaignEffects.Pose(finalLeaf, fallingBridge, t);
+        }
+        if (cleared) CampaignEffects.Pose(signal, beacon, Mathf.Repeat(Time.time * 1.5f, 1));
+    }
     public Sprite[] warning,sightline;
     public SpriteRenderer stand;
     Sprite standUp;
@@ -30,7 +74,7 @@ namespace EpochOfWar.Combat
     Sprite lockSprite;
     Vector3 originalFlag;
     public bool CanUse(int action)=>!finished && hero.IsAlive && (action switch {
-        0=>!used,1=>!cartMoving,2=>!transform.Find("Middle span").gameObject.activeSelf,
+        0=>!used,1=>!cartMoving,2=>middleStart<0 && !transform.Find("Middle span").gameObject.activeSelf,
         3=>eliteDown && !cleared && !lowering,4=>!door,6=>bridge && !flagSpent && Commander.isActiveAndEnabled && Commander.IsAlive,5=>phaseTwo && !used && fighters[0].IsAlive,_=>false});
     public void Operate(int action)
     {
@@ -40,20 +84,18 @@ namespace EpochOfWar.Combat
             case 4: door=true;used=false;break;
             case 0: fighters[0].Cancel(2.2f);used=true;break;
             case 1: cartMoving=true;cartStart=Time.time;break;
-            case 2: transform.Find("Middle span").gameObject.SetActive(true);used=false;break;
+            case 2: middleStart=Time.time;used=false;break;
             case 3:
                 if (IsIronBridge)
                     CombatEventBus.RaiseCombatSound(CombatSound.IronBridgeWinch);
-                lowering=true;settles=Time.time+.9f;
+                lowering=true;settles=Time.time+DropSeconds;
                 break;
             case 6: flagSpent=true;Commander.Cancel(2);break;
             case 5: fighters[0].CutFlag();used=true;break;
         }
     }
-    public Sprite[] still,run,slash,fire,down;
     public bool gate,bridge,farm;
     public int length;
-    HeroAnimatorDriver driver;
     int wave=-1;
     bool cleared,finished,cartMoving,used,dead,eliteDown,falling;
     Vector3 safe=new Vector3(6,.1f,0);
@@ -66,17 +108,18 @@ namespace EpochOfWar.Combat
     internal static string FighterId(int kind) => ids[kind];
     void Start()
     {
-        driver=hero.GetComponent<HeroAnimatorDriver>();
         var data=GameDataLoader.LoadAll();
         var trial=data.Trial??JsonUtility.FromJson<BalanceTrial>(Resources.Load<TextAsset>("Data/balance_trial").text);
         foreach(var a in fighters)
         {
             var id=ids[a.kind];
             if(a.kind>=6){
-                var b=data.GetBoss(id);hazard=b.previewHazard;a.Configure(b);a.Setup(this,b.maxHp,b.previewDamage,b.phase2HpThresholdPct);
+                var b=data.GetBoss(id);hazard=b.hazardDamage;a.Configure(b);a.Setup(this,b.maxHp,b.attackDamage,b.phase2HpThresholdPct);
             }else{
                 var e=trial.era4Enemies.FirstOrDefault(v=>v.id==id)??data.GetEnemy(id);
-                a.Setup(this,e.maxHp,e.previewDamage,0);
+                a.ConfigureSoldier(e, data.Enemies.combatRules,
+                    data.GetEnemy("enm_e4_elite_grenadier_officer").moveSpeedPx / 16f);
+                a.Setup(this,e.maxHp,data.GetEnemy(id).attackDamage,0);
             }
         }
         movement=hero.GetComponent<HeroMovementController>();
@@ -96,15 +139,16 @@ namespace EpochOfWar.Combat
                     sw.GetComponent<SpriteRenderer>().sprite=sw.released;
                 }
             if(bridge && campaign.FieldHas(2)){cartMoving=true;cartStart=Time.time;}
-            if(bridge && campaign.FieldHas(4))transform.Find("Middle span").gameObject.SetActive(true);
+            if(bridge && campaign.FieldHas(4))FinishSpan(false);
             door=campaign.FieldHas(16);
         }
         if(bridge && (campaign?.State.fieldSpan==true || campaign?.FieldHas(8)==true))
         {
-            transform.Find("Final span").gameObject.SetActive(true);
-            lever.sprite=changed;cleared=true;
+            FinishSpan(true);
         }
         Next(campaign?.State.fieldWave??0,campaign?.State.fieldBatch??0,campaign?.State.fieldWaiting??false);
+        if (farm && wave >= 3 && wave <= 5) flagStart = Time.time - 1;
+        AnimateProps();
         CombatEventBus.RaiseToast(LocalizationService.Get(gameObject.scene.name switch
         {
             "Era3_Boss_StRomanus" => "hud.objective.romanus",
@@ -165,26 +209,39 @@ namespace EpochOfWar.Combat
         var foe=group?.FirstOrDefault(a=>a.isActiveAndEnabled && a.IsAlive);
         if(foe)return (en?"Enemy ":"\u654c\u4eba ")+Mathf.RoundToInt(foe.transform.position.x)+"m "+(hero.transform.position.x>foe.transform.position.x?"\u2190":"\u2192");
         if(farm && wave==2 && !door)return en?"Unlock rear door at 161 (F)":"后门上锁 · 161 米处按 F";
+        if (bridge && middleStart >= 0) return en ? "Wait for bridge" : "\u7b49\u5f85\u6865\u677f\u843d\u7a33";
         if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf)return en?"F: sling at 175":"吊桥上锁 · 175 米吊索按 F";
         if(farm && wave==2)return en?"← Return to courtyard":"← 折返中庭旗台";
         return en?"Advance →":"继续向右 →";
     }
     public void CancelVolley()
     {
-        foreach(var a in group)if(a.IsAlive && a.kind==0)a.Cancel(2.5f);
+        if(group!=null)foreach(var a in group)if(a.IsAlive && a.kind==0)a.Cancel(2.5f);
     }
     Sprite intact;
     float woodUntil;
+    int woodHits;
     public bool Covered()=>Protection(true);
     bool Protection(bool hit)
     {
         var p=hero.transform.position;
         if(wood && Mathf.Abs(p.x-wood.transform.position.x)<2 && p.y<2 && (!woodBroken||Time.time<woodUntil)){
-            if(hit && !woodBroken){CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);woodBroken=true;woodUntil=Time.time+.3f;wood.sprite=cracked;}
+            if (hit && !woodBroken && Time.time >= woodUntil)
+            {
+                CombatEventBus.RaiseCombatSound(CombatSound.RopeSnap);
+                woodBroken = ++woodHits >= 2;
+                woodUntil = Time.time + .3f;
+                wood.sprite = woodBroken ? destroyed : cracked;
+                effects.Play(this, effects.wood, wood.bounds.center, .4f);
+            }
             return true;
         }
-        bool inside=cover.Any(r=>r && r.enabled && Mathf.Abs(p.x-r.transform.position.x)<1.6f && Mathf.Abs(p.y-r.bounds.min.y)<2);
-        if(hit && inside)CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+        var inside=cover.FirstOrDefault(r=>r && r.enabled && Mathf.Abs(p.x-r.transform.position.x)<1.6f && Mathf.Abs(p.y-r.bounds.min.y)<2);
+        if(hit && inside)
+        {
+            CombatEventBus.RaiseCombatSound(CombatSound.ProjectileTerrain);
+            effects.Play(this, effects.stone, inside.bounds.center, .4f);
+        }
         return inside;
     }
     public void PhaseTwo(){
@@ -210,27 +267,66 @@ namespace EpochOfWar.Combat
             DamageRules.ApplyHostileDamage(hero,Vector2.up,2,gameObject,damage:hazard,attackId:DamageRules.NewAttackId());
     }
     int hazard;
-    void LateUpdate()
+    bool climbing;
+    Vector2 ladderTop;
+    float savedGravity;
+
+    void BeginClimb(Vector3 pos)
     {
-        if(gate || !driver)return;
-        var frames=driver.CurrentClip switch {
-            HeroAnimClip.Idle=>still,HeroAnimClip.Run=>run,HeroAnimClip.Death=>down,
-            HeroAnimClip.RangedShot=>fire,HeroAnimClip.BowWalkAim=>fire,
-            HeroAnimClip.Combo30=>slash,_=>null};
-        if(frames is { Length: > 0 })
-            driver.targetRenderer.sprite=frames[driver.CurrentFrameIndex%frames.Length];
+        var keys = Keyboard.current;
+        if (climbing || movement.MovementLocked || keys == null ||
+            !(keys.wKey.wasPressedThisFrame || keys.upArrowKey.wasPressedThisFrame)) return;
+        foreach (var foot in LadderFeet)
+        {
+            if (Mathf.Abs(pos.x - foot.x) > 1 || Mathf.Abs(pos.y - foot.y) > .5f) continue;
+            climbing = true;
+            movement.MovementLocked = true;
+            ladderTop = foot + Vector2.up * 3.15f;
+            savedGravity = movement.Body.gravityScale;
+            movement.Body.gravityScale = 0;
+            movement.Body.velocity = Vector2.zero;
+            return;
+        }
     }
+
+    static readonly Vector2[] LadderFeet = { new Vector2(72,-3), new Vector2(118,-3), new Vector2(246,0) };
+
+    void FixedUpdate()
+    {
+        if (!climbing) return;
+        var rb = movement.Body;
+        if (!hero.IsAlive || Vector2.Distance(rb.position, ladderTop) < .025f ||
+            Mathf.Abs(rb.position.x - ladderTop.x) > 1.5f)
+        {
+            EndClimb();
+            return;
+        }
+        rb.MovePosition(Vector2.MoveTowards(rb.position, ladderTop, movement.BaseMoveSpeed * Time.fixedDeltaTime));
+    }
+
+    void EndClimb()
+    {
+        if (!climbing || !movement) return;
+        climbing = false;
+        movement.Body.gravityScale = savedGravity;
+        movement.Body.velocity = Vector2.zero;
+        if (hero && hero.IsAlive) movement.MovementLocked = false;
+    }
+
+    void OnDisable() => EndClimb();
+
     void Update()
     {
         if(finished || Time.timeScale<=0)return;
-        if(!hero.IsAlive){dead=true;mark.enabled=false;return;}
+        AnimateProps();
+        if(!hero.IsAlive){EndClimb();dead=true;mark.enabled=false;return;}
         if(dead){
             dead=false;engaged=false;
             if(stand && !eliteDown){flagSpent=false;stand.sprite=standUp;stand.GetComponent<CampaignSwitch>().enabled=true;}
             falling=false;
             if(!eliteDown && !waiting)foreach(var a in group)a.Restart();
             if(length==40){
-                used=phaseTwo=woodBroken=false;signal.transform.position=originalFlag;signal.sprite=initial;if(wood)wood.sprite=intact;
+                woodHits=0;woodUntil=0;used=phaseTwo=woodBroken=false;signal.transform.position=originalFlag;signal.sprite=initial;if(wood)wood.sprite=intact;
                 var sw=(gate?lever:signal).GetComponent<CampaignSwitch>();sw.enabled=true;
                 if(lever){lever.enabled=true;lever.sprite=lockSprite;}
             }
@@ -242,13 +338,11 @@ namespace EpochOfWar.Combat
             foreach(var unit in group)if(unit.IsAlive)unit.Cancel(.15f);
         }
         if(length==40)Barrage(x);
-        bool interact=Keyboard.current!=null && Keyboard.current.fKey.wasPressedThisFrame;
         if(bridge){
-            if(interact && Mathf.Abs(x-247)<3)stand.GetComponent<CampaignSwitch>().OnShotByHeroArrow(pos,Vector2.right,hero.gameObject);
-            if(interact && Mathf.Abs(x-30)<3)Operate(1);
-            if(interact && Mathf.Abs(x-175)<3)Operate(2);
+            BeginClimb(pos);
             if(cartMoving){
                 float elapsed=Time.time-cartStart;
+                CampaignEffects.Pose(cart, minecart, Mathf.Repeat(Mathf.Min(elapsed % 5, 3), 1));
                 float stops=Mathf.Floor(elapsed/5)+Mathf.Clamp01((elapsed%5)/3);
                 cart.transform.position=new Vector3(32+20*Mathf.PingPong(stops,5),0,0);
             }
@@ -262,11 +356,6 @@ namespace EpochOfWar.Combat
                 return;
             }
         }
-        if(!gate && length==40 && interact && Mathf.Abs(x-signal.transform.position.x)<3)
-            signal.GetComponent<CampaignSwitch>().OnShotByHeroArrow(pos,Vector2.right,hero.gameObject);
-        if(gate && !used && interact && Mathf.Abs(x-32)<3){
-            Operate(0);lever.enabled=false;
-        }
         if(!eliteDown && group.Any(a=>a.gameObject.activeSelf && a.IsAlive))return;
         if(length>40 && !waiting && !eliteDown){
             int after=batch+group.Length;
@@ -274,20 +363,19 @@ namespace EpochOfWar.Combat
             Next(wave,batch,true);
         }
         if(farm && wave==2 && !door){
-            if(interact && Mathf.Abs(x-161)<4)Operate(4);
             if(!door){if(!used){CombatEventBus.RaiseToast("向右击开后门锁 / Break the rear lock");used=true;}return;}
             used=false;
         }
         if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf){
+            if (middleStart >= 0) return;
             if(!used)CombatEventBus.RaiseToast("F 放下中段铁桥 / Lower the middle iron span");
             used=true;
             return;
         }
         if(lowering){
             if(Time.time<settles)return;
-            transform.Find("Final span").gameObject.SetActive(true);
+            FinishSpan(true);
             if(campaign!=null){campaign.State.fieldSpan=true;campaign.Save();}
-            lowering=false;cleared=true;
             if (IsIronBridge)
                 CombatEventBus.RaiseCombatSound(CombatSound.IronBridgeDrop);
             CombatEventBus.RaiseToast("前往出口 / Reach the exit");
@@ -306,9 +394,10 @@ namespace EpochOfWar.Combat
                 if(!cleared){
                     lever.sprite=changed;
                     if(bridge){
-                        if(!interact || Mathf.Abs(x-263)>4){if(!used)CombatEventBus.RaiseToast("F 放桥 / Lower bridge");used=true;return;}
-                        Operate(3);return;
-                    }else signal.enabled=false;
+                        if(!used)CombatEventBus.RaiseToast("F 放桥 / Lower bridge");
+                        used=true;
+                        return;
+                    }
                     cleared=true;
                     CombatEventBus.RaiseToast("前往出口 / Reach the exit");
                 }

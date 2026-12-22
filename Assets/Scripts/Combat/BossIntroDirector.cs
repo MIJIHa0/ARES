@@ -15,8 +15,10 @@ namespace EpochOfWar.Combat
         [SerializeField] private Camera mainCamera;
         [SerializeField] private CannaeBossController boss;
         [SerializeField] private AgincourtBossController agincourtBoss;
+        [SerializeField] private MonoBehaviour customBossBehaviour;
         [SerializeField] private string introLocPrefix = "boss.boss_e1_hannibal.intro.";
         [SerializeField] private Vector2 panTargetPos = new Vector2(252f, 4.8f);
+        [SerializeField] private float combatCameraX = 244f;
         [SerializeField, Min(0.01f)] private float introDurationSec = 3.5f;
         [SerializeField] private bool extendedMultiBeatIntro;
         [SerializeField] private string battleSubtitle = "前 216 年 · 阿普利亚 · 坎尼平原";
@@ -33,6 +35,7 @@ namespace EpochOfWar.Combat
         private static readonly Color Gold = new Color32(247, 207, 136, 255);
         private static readonly Color Ivory = new Color32(250, 236, 209, 255);
 
+        private IBossEncounter customBoss;
         private HeroMovementController movement;
         private bool previousMovementLock;
         private bool followsHero;
@@ -93,13 +96,30 @@ namespace EpochOfWar.Combat
                     break;
                 }
             }
+            if (!boss && !agincourtBoss)
+            {
+                customBoss = customBossBehaviour as IBossEncounter;
+                if (customBoss == null)
+                {
+                    foreach (var mb in FindObjectsByType<MonoBehaviour>(UnityEngine.FindObjectsSortMode.None))
+                    {
+                        if (mb && mb.gameObject.scene == gameObject.scene && mb is IBossEncounter encounter)
+                        {
+                            customBossBehaviour = mb;
+                            customBoss = encounter;
+                            break;
+                        }
+                    }
+                }
+            }
         }
 
         private void LateUpdate()
         {
-            bool bossReady = (!boss && !agincourtBoss) ||
+            bool bossReady = (!boss && !agincourtBoss && customBoss == null) ||
                 (boss && boss.IsAlive && !boss.IsActive) ||
-                (agincourtBoss && agincourtBoss.IsAlive && !agincourtBoss.IsActive);
+                (agincourtBoss && agincourtBoss.IsAlive && !agincourtBoss.IsActive) ||
+                (customBoss != null && customBoss.IsAlive && !customBoss.IsActive);
             if (!HasPlayed && !IsPlaying && heroTransform && heroTransform.position.x >= triggerX && bossReady)
             {
                 BeginIntro();
@@ -153,12 +173,13 @@ namespace EpochOfWar.Combat
                 // The Rendering assembly owns the optional camera rig and is outside Combat's dependencies.
                 followsHero = mainCamera.GetComponent("PixelSafeCameraRig") is Behaviour rig && rig.isActiveAndEnabled;
                 startCameraPosition = cameraPositionBeforeOverride = mainCamera.transform.position;
-                combatCameraPosition = new Vector3(244f, panTargetPos.y, startCameraPosition.z);
+                combatCameraPosition = new Vector3(combatCameraX, panTargetPos.y, startCameraPosition.z);
             }
             if (boss)
                 boss.SetIntroPlaying(true);
             if (agincourtBoss)
                 agincourtBoss.SetIntroPlaying(true);
+            customBoss?.SetIntroPlaying(true);
             BuildOverlay();
             RenderBeat(0f);
         }
@@ -178,6 +199,7 @@ namespace EpochOfWar.Combat
                 preBeatPlayed = true;
                 if (agincourtBoss)
                     agincourtBoss.PlayIntroPreBeat();
+                customBoss?.PlayIntroPreBeat();
                 CombatEventBus.RaiseCombatSound(CombatSound.BowRelease);
             }
 
@@ -195,6 +217,11 @@ namespace EpochOfWar.Combat
                     agincourtBoss.PlayIntroRoar();
                     CombatEventBus.RaiseCombatSound(CombatSound.NavalHorn);
                 }
+                if (customBoss != null)
+                {
+                    customBoss.PlayIntroRoar();
+                    CombatEventBus.RaiseCombatSound(CombatSound.NavalHorn);
+                }
                 CombatEventBus.RaiseCombatSound(CombatSound.GaulWarCry);
                 WaterShockwaveBus.RaiseHeavyImpact(0.75f, Vector2.down);
             }
@@ -204,6 +231,7 @@ namespace EpochOfWar.Combat
                 holdBeatPlayed = true;
                 if (agincourtBoss)
                     agincourtBoss.PlayIntroHoldBeat();
+                customBoss?.PlayIntroHoldBeat();
                 CombatEventBus.RaiseCombatSound(CombatSound.BowRelease);
             }
 
@@ -308,6 +336,12 @@ namespace EpochOfWar.Combat
                 agincourtBoss.SetIntroPlaying(false);
                 if (completed)
                     agincourtBoss.ActivateBossFight();
+            }
+            if (customBoss != null)
+            {
+                customBoss.SetIntroPlaying(false);
+                if (completed)
+                    customBoss.ActivateBossFight();
             }
         }
 

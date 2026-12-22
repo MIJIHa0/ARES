@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
@@ -15,23 +16,50 @@ namespace EpochOfWar.Editor
 {
  public static class LateSceneBuilder
  {
-    static string[] paths;
+    const string RootArt = "Assets/Art/Era4/";
     static Transform terrain, props, enemies;
     static CampaignField field;
-    static void Switch(SpriteRenderer r,int action,string released)
+    static Material lit, unlit;
+    static CampaignSwitch Switch(SpriteRenderer r,int action,string released)
     {
         var c=r.gameObject.AddComponent<BoxCollider2D>();
-        c.isTrigger=true;c.size=new Vector2(1.7f,2.4f);c.offset=new Vector2(0,1.2f-r.sprite.bounds.size.y/2);
+        c.isTrigger=true;c.size=new Vector2(1.7f,2.4f);c.offset=new Vector2(0,1.2f+r.sprite.bounds.min.y);
         var item=r.gameObject.AddComponent<CampaignSwitch>();
         item.owner=field;item.action=action;item.released=Frames(released)[0];
+        return item;
     }
-    static string PathOf(string part) => paths.First(p=>Path.GetFileNameWithoutExtension(p).Contains(part));
+    static string PathIn(string folder, string stem)
+    {
+        string path = RootArt + folder + "/" + stem + ".png";
+        if (!File.Exists(path)) throw new FileNotFoundException("Missing Era 4 sprite", path);
+        return path;
+    }
+
+    static string PathOf(string part)
+    {
+        if (part.StartsWith("ENM_E4_")) return PathIn("Enemies", part);
+        if (part.StartsWith("BOSS_E4_")) return PathIn("BossWaterloo", part);
+        if (part.StartsWith("VFX_E4_")) return PathIn("VFX", part);
+        if (part.Contains("Farm")) return PathIn("StageLaHayeSainte", part);
+        if (part.Contains("IronBridge")) return PathIn("StageIronBridge", part);
+        if (part.Contains("Waterloo")) return PathIn("StageWaterloo", part);
+        throw new ArgumentException("Unknown Era 4 sprite " + part);
+    }
     static Sprite[] Frames(string part)
     {
         var p=PathOf(part);
-        if(p.EndsWith("_Sheet.png")) PixelArtAssetPostprocessor.EnsureSheetSliced(p);
+        if (PixelArtAssetPostprocessor.TryGetLateStagePivot(p, out var pivot) &&
+            AssetImporter.GetAtPath(p) is TextureImporter importer && importer.spritePivot != pivot)
+            AssetDatabase.ImportAsset(p, ImportAssetOptions.ForceUpdate);
+        if (p.EndsWith("_Sheet.png"))
+        {
+            if (AssetImporter.GetAtPath(p) is TextureImporter sheet && sheet.spriteImportMode != SpriteImportMode.Multiple)
+                AssetDatabase.ImportAsset(p, ImportAssetOptions.ForceUpdate);
+            PixelArtAssetPostprocessor.EnsureSheetSliced(p);
+        }
         var frames=AssetDatabase.LoadAllAssetsAtPath(p).OfType<Sprite>().OrderBy(s=>s.name).ToArray();
-        if(frames.Length==0 || p.EndsWith("_Sheet.png") && frames.Length<8) throw new Exception("Invalid frames "+p);
+        int expected = !p.EndsWith("_Sheet.png") ? 1 : p.Contains("_16f_") ? 16 : p.Contains("_12f_") ? 12 : 8;
+        if(frames.Length != expected) throw new Exception("Invalid frames "+p+" count="+frames.Length);
         return frames;
     }
     static GameObject Node(string name,Transform parent,float x,float y)
@@ -46,23 +74,20 @@ namespace EpochOfWar.Editor
         var s=Frames(part)[0];
         var r=Node(part,parent?parent:props,x,y-s.bounds.min.y).AddComponent<SpriteRenderer>();
         r.sprite=s;
+        r.sharedMaterial=part.StartsWith("BG_Sky_") || part.StartsWith("VFX_") ? unlit : lit;
+        r.transform.localScale=Vector3.one;
         r.sortingLayerName="Play";
         r.sortingOrder=order;
         return r;
     }
     static void Floor(string tile,float start,float end,float y=0,bool thin=false)
     {
-        float width=Frames(tile)[0].bounds.size.x;
+        var size = Frames(tile)[0].bounds.size;
+        float width=size.x;
         var root=Node(tile+" "+start,terrain,0,0);
         for(float x=start;x<end;x+=width)
         {
-            float w=Mathf.Min(width,end-x);
-            var r=Art(tile,x+w/2,y-Frames(tile)[0].bounds.size.y,-3,root.transform);
-            r.transform.localScale=new Vector3(w/width,1,1);
-            if(tile=="TILE_Horn_WharfDeck"){
-                r.sortingOrder=2;r.drawMode=SpriteDrawMode.Tiled;r.size=new Vector2(w,.5f);
-                r.transform.localScale=Vector3.one;r.transform.position=new Vector3(x+w/2,y,0);
-            }
+            Art(tile,Mathf.Min(x+width/2,end-width/2),y-size.y,-3,root.transform);
         }
         root.layer=thin?11:10;
         var c=root.AddComponent<BoxCollider2D>();
@@ -70,64 +95,318 @@ namespace EpochOfWar.Editor
         c.size=new Vector2(end-start,.5f);
         if(thin){c.usedByEffector=true;root.AddComponent<PlatformEffector2D>();}
     }
-    static readonly string[] prefixes={"LineInfantry","Bayonet","FlagBearer","Grenadier","Elite_GuardOfficer","Elite_BridgeCommander","ConstantineXI","MarshalNey"};
-    static readonly string[] attacks={"Attack","Attack","RaiseFlag","Attack","GrenadeVolley","FlagCommand","ShieldThrust","SingleFlagOrder"};
+    static readonly string[] prefixes={"LineInfantry","Bayonet","FlagBearer","Grenadier","Elite_GuardOfficer","Elite_BridgeCommander"};
+    static readonly string[] attacks={"Attack","Attack","RaiseFlag","Attack","GrenadeVolley","FlagCommand"};
     static void Group(int wave,float start,string types,float y=0)
     {
         foreach(char n in types)
         {
             int k=n-'0';
-            string id=prefixes[k]+"_";
+            string id = "ENM_E4_" + prefixes[k] + "_";
+            Sprite[] Clip(string action, int frames = 12) => Frames($"{id}{action}_{frames}f_Sheet");
             var go=Node("Wave "+wave+" "+prefixes[k],enemies,start,y);
             go.layer=9;
             var r=go.AddComponent<SpriteRenderer>();r.sortingLayerName="Play";r.sortingOrder=4;
+            r.flipX=true;
             var a=go.AddComponent<CampaignFighter>();
-            a.kind=k;a.wave=wave;a.idle=Frames(id+"Idle");a.walk=Frames(id+"Walk");a.hit=Frames(id+attacks[k]);a.death=Frames(id+"Death");
-            if(k==4 || k==5){
-                a.charge=Frames(id+(k==4?"SaberStrike":"SaberSlash"));
-                a.stagger=Frames(id+"Stagger");
-            }
-            if(k>=6){
-                a.charge=Frames(id+(k==6?"ShieldThrust":"SaberCharge"));
-                a.command=Frames(id+(k==6?"RockfallCommand":"DoubleFlagOrder"));
-                a.stagger=Frames(id+"Stagger");
+            a.kind=k; a.wave=wave;
+            a.idle=Clip("Idle"); a.walk=Clip("Walk");
+            r.sharedMaterial = lit;
+            a.hit=Clip(attacks[k], k >= 4 ? 16 : 12);
+            if (k == 2 || k == 5) a.command = a.hit;
+            if (k < 4) a.hurt = Clip("Hurt");
+            a.death=Clip("Death", k >= 4 ? 16 : 12);
+            if (k >= 4)
+            {
+                a.stagger=Clip("Stagger");
+                a.charge=Clip(k == 4 ? "SaberStrike" : "SaberSlash", k == 4 ? 12 : 16);
             }
             r.sprite=a.idle[0];
-            var box=go.AddComponent<BoxCollider2D>();box.isTrigger=true;
+            var box=go.GetComponent<BoxCollider2D>();box.isTrigger=false;
+            var body=go.GetComponent<Rigidbody2D>();
+            body.gravityScale=3.2f;body.constraints=RigidbodyConstraints2D.FreezeRotation;
+            body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;
             box.size=new Vector2(1.5f,k>=4?3.7f:2.6f);box.offset=Vector2.up*box.size.y/2;
             start+=4;
         }
     }
+    static Sprite[] SharedFrames(string path, int count)
+    {
+        var frames = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/" + path + ".png")
+            .OfType<Sprite>().OrderBy(s => s.name).ToArray();
+        if (frames.Length != count) throw new InvalidOperationException(path);
+        return frames;
+    }
+
+    static CampaignEffects Effects()
+    {
+        const string sheet = "VFX_E4_MusketTracer_8f_Sheet";
+        return new CampaignEffects
+        {
+            unlit = unlit,
+            tracer = Frames(File.Exists(RootArt + "VFX/" + sheet + ".png") ? sheet : "VFX_E4_MusketTracer"),
+            muzzle = Frames("VFX_E4_MuzzleFlash_8f_Sheet"),
+            single = Frames("VFX_E4_FlagTelegraph_Single_12f_Sheet"),
+            dual = Frames("VFX_E4_FlagTelegraph_Double_12f_Sheet"),
+            ring = Frames("VFX_E4_ArtilleryRing_12f_Sheet"),
+            crater = Frames("VFX_E4_MudCrater")[0],
+            wood = Frames("VFX_E4_DebrisWood_8f_Sheet"),
+            stone = Frames("VFX_E4_DebrisStone_8f_Sheet"),
+            grenade = SharedFrames("Era3/StageTheodosian/VFX_Const_Cannonball_8f_Sheet", 8)
+        };
+    }
+
+    static void Waterloo(GameObject hero, Camera camera)
+    {
+        Floor("TILE_Waterloo_MudSlope",0,40);
+        var go = Node("Marshal Ney", enemies, 26, 0);
+        go.layer = 9;
+        var ney = go.AddComponent<WaterlooBossController>();
+        ney.hero = hero.GetComponent<HeroVitalsAndFervor>();
+        ney.effects = Effects();
+        Sprite[] Clip(string suffix) => Frames("BOSS_E4_MarshalNey_" + suffix + "_Sheet");
+        ney.idle = Clip("Idle_12f");
+        ney.walk = Clip("Walk_12f");
+        ney.singleFlagOrder = Clip("SingleFlagOrder_16f");
+        ney.doubleFlagOrder = Clip("DoubleFlagOrder_16f");
+        ney.saberCharge = Clip("SaberCharge_16f");
+        ney.stagger = Clip("Stagger_12f");
+        ney.death = Clip("Death_16f");
+        var view = go.GetComponent<SpriteRenderer>();
+        view.sprite = ney.idle[0];
+        view.flipX = true;
+        view.sharedMaterial = lit;
+        view.sortingLayerName = "Play";
+        view.sortingOrder = 4;
+        var box = go.GetComponent<BoxCollider2D>();
+        box.size = new Vector2(1.5f,3.7f);
+        box.offset = Vector2.up * box.size.y / 2;
+        var body = go.GetComponent<Rigidbody2D>();
+        body.gravityScale = 3.2f;
+        body.freezeRotation = true;
+        body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+        ney.earthworks = new[]{11,33}.Select(x => Art("PROP_Waterloo_Earthwork",x,0).transform).ToArray();
+        const string line = "PROP_Waterloo_BgInfantryLine_12f_Sheet";
+        ney.infantryVolley = Frames(line);
+        ney.infantry = new[]{4,12,20,28,36}.Select(x => Art(line,x,2,-10)).ToArray();
+        ney.woodenCart = Art("PROP_Farm_WoodenCart_Intact",20,0).transform;
+        ney.cartIntact = ney.woodenCart.GetComponent<SpriteRenderer>().sprite;
+        ney.cartCracked = Frames("PROP_Farm_WoodenCart_Cracked")[0];
+        ney.cartDestroyed = Frames("PROP_Farm_WoodenCart_Destroyed")[0];
+        var pole = Art("PROP_Waterloo_FlagPole_Single",30.5f,0);
+        ney.flagSingle = pole.sprite;
+        ney.flagDouble = Frames("PROP_Waterloo_FlagPole_Double")[0];
+        ney.flag = Switch(pole,5,"PROP_Waterloo_FlagPole_Cut");
+        ney.flag.boss = ney;
+
+        var intro = new SerializedObject(go.AddComponent<BossIntroDirector>());
+        intro.FindProperty("heroTransform").objectReferenceValue = hero.transform;
+        intro.FindProperty("mainCamera").objectReferenceValue = camera;
+        intro.FindProperty("customBossBehaviour").objectReferenceValue = ney;
+        intro.FindProperty("combatCameraX").floatValue = 20f;
+        intro.FindProperty("triggerX").floatValue = 10f;
+        intro.FindProperty("panTargetPos").vector2Value = new Vector2(26,4.2f);
+        intro.FindProperty("introLocPrefix").stringValue = "boss.boss_e4_marshal_ney.intro.";
+        intro.FindProperty("battleSubtitle").stringValue = "1815 年 6 月 18 日 · 滑铁卢 · 圣让山高地";
+        intro.FindProperty("bossTitlePrimary").stringValue = "米歇尔·内伊 · 帝国近卫军元帅";
+        intro.FindProperty("bossTitleSecondary").stringValue = "勇者中的勇者 · 红发雄狮";
+        intro.FindProperty("quoteText").stringValue = "“近卫军宁死不降——全线突击！”";
+        intro.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void Loop(Transform parent, Sprite[] frames, float x, float y, float fps, float alpha, int order)
+    {
+        var view = Node(frames[0].name,parent,x,y).AddComponent<SpriteRenderer>();
+        view.sprite = frames[0];
+        view.sortingLayerName = "Play";
+        view.sortingOrder = order;
+        view.sharedMaterial = unlit;
+        view.color = new Color(1,1,1,alpha);
+        var loop = view.gameObject.AddComponent<AnimatedSpriteLoop2D>();
+        loop.targetRenderer = view;
+        loop.frames = frames;
+        loop.framesPerSecond = fps;
+        loop.initialPhaseOffset = Mathf.Repeat(x * .625f + y, frames.Length);
+    }
+
+    static void EnvironmentFor(Camera camera, string stage, int length, bool bridge, bool farm)
+    {
+        var env = new GameObject("Environment_" + stage).transform;
+        var director = env.gameObject.AddComponent<BattlefieldStageDirector>();
+        director.trackedCamera = camera;
+        director.waterReflectionEnabled = director.autoFireSalvos = false;
+        string[] layers = bridge ? new[]{"BG_Sky_IronBridgeStorm","BG3_IronBridge_MistyValley","BG2_IronBridge_DistantTruss"} :
+            farm ? new[]{"BG_Sky_FarmOvercast","BG3_Farm_WaterlooRidge","BG2_Farm_OrchardWalls"} :
+            new[]{"BG_Sky_WaterlooStorm","BG3_Waterloo_SmokeRidge","BG2_Waterloo_ReverseSlope"};
+        director.parallaxLayers = new BattlefieldStageDirector.ParallaxLayerBinding[3];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var band = Node(layers[i],env,0,0).transform;
+            float factor = i == 0 ? 0f : i == 1 ? .18f : .45f;
+            director.parallaxLayers[i] = new BattlefieldStageDirector.ParallaxLayerBinding {
+                label = layers[i], layerRoot = band, parallaxFactorX = factor, parallaxFactorY = 0
+            };
+            // Tile across the entire stage width + generous margins so neither EditMode nor PlayMode ever hits void
+            for (int x = -40; x <= length + 80; x += 40)
+            {
+                float yPos = i == 0 ? (farm ? -2.6f : -3.4f) : bridge ? -3 : 0;
+                var panel = Art(layers[i], x, yPos, -100+i, band);
+                panel.sortingLayerName = i == 0 ? "Sky" : i == 1 ? "BG3" : "BG2";
+            }
+        }
+
+        // Camera-attached clean pixel rain ParticleSystem (follows camera across full 280m, zero tile-grid smudges)
+        var oldRain = camera.transform.Find("Era4RainParticles");
+        if (oldRain) Object.DestroyImmediate(oldRain.gameObject);
+        var rainGo = new GameObject("Era4RainParticles");
+        rainGo.transform.SetParent(camera.transform, false);
+        rainGo.transform.localPosition = new Vector3(0f, 10f, 10f);
+        var ps = rainGo.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.loop = main.playOnAwake = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = 1.4f;
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.09f);
+        main.startColor = farm ? new Color(0.76f, 0.82f, 0.90f, 0.32f) : new Color(0.68f, 0.78f, 0.92f, 0.48f);
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.x = -3.8f;
+        vel.y = -18.5f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(44f, 1f, 0.1f);
+        var emission = ps.emission;
+        emission.rateOverTime = farm ? 70f : 150f;
+        var psr = ps.GetComponent<ParticleSystemRenderer>();
+        psr.renderMode = ParticleSystemRenderMode.Stretch;
+        psr.lengthScale = 6f;
+        psr.sharedMaterial = unlit;
+        psr.sortingLayerName = "PlayFront";
+        psr.sortingOrder = 18;
+        if (!farm)
+        {
+            var smoke = SharedFrames("Era3/StageTheodosian/VFX_Const_GunpowderSmoke_12f_Sheet",12);
+            var drift = Node("Rolling smoke",director.parallaxLayers[2].layerRoot,0,0)
+                .AddComponent<DriftingCloudLayer>();
+            drift.tileWidthUnits = 16;
+            drift.driftSpeedUnitsPerSec = bridge ? .5f : 1.1f;
+            for (int x = -24; x <= length + 40; x += 8)
+                Loop(drift.transform,smoke,x,3+x%16*.25f,7,bridge?.35f:.52f,-18);
+        }
+
+        var ambient = Node("Overcast",env,0,0).AddComponent<Light2D>();
+        ambient.lightType = Light2D.LightType.Global;
+        ambient.color = farm ? new Color(.83f,.87f,.93f) : bridge ? new Color(.57f,.68f,.83f) : new Color(.62f,.66f,.77f);
+        ambient.intensity = farm ? .94f : .82f;
+        int[] points = farm ? new[]{14,38,61,79,88,110,138,161,185,211,236,255} :
+            bridge ? new[]{15,30,51,72,98,118,151,175,195,227,263,277} :
+            new[]{2,5,9,12,15,18,22,25,28,31,35,38};
+        var glows = new System.Collections.Generic.List<Light2D>();
+        for (int i = 0; i < points.Length; i++)
+        {
+            bool cool = i % 3 == 0;
+            var light = Node(cool ? "Storm light" : farm ? "Farm lamp" : bridge ? "Furnace" : "Artillery glow",
+                env,points[i],cool?7:2).AddComponent<Light2D>();
+            light.lightType = Light2D.LightType.Point;
+            light.color = cool ? new Color(.52f,.71f,1) : new Color(1,farm?.69f:.48f,.21f);
+            light.intensity = cool ? .48f : farm ? .85f : 1.25f;
+            light.pointLightInnerRadius = .65f;
+            light.pointLightOuterRadius = cool ? 12 : farm ? 6 : 5;
+            if (!cool) glows.Add(light);
+            if (bridge && points[i] == 277)
+            {
+                field.beaconGlow = light.gameObject;
+                light.name = "Exit beacon glow";
+                light.gameObject.SetActive(false);
+            }
+        }
+        director.flickeringBraziers = glows.ToArray();
+        foreach (var light in env.GetComponentsInChildren<Light2D>(true))
+        {
+            var so = new SerializedObject(light);
+            var targets = so.FindProperty("m_ApplyToSortingLayers");
+            string[] names = {"BG3","BG2","PlayBack","Play","PlayFront"};
+            targets.arraySize = names.Length;
+            for (int i = 0; i < names.Length; i++)
+                targets.GetArrayElementAtIndex(i).intValue = SortingLayer.NameToID(names[i]);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // Deep shadowed earth subsurface below playable ground (no repeating bright top capstones or seam gaps)
+        string soil = bridge ? "TILE_IronBridge_MudTrench" : farm ? "TILE_Farm_CobbleGround" : "TILE_Waterloo_MudSlope";
+        Color subColor = bridge ? new Color(0.16f, 0.17f, 0.21f) : farm ? new Color(0.20f, 0.16f, 0.15f) : new Color(0.18f, 0.14f, 0.14f);
+        var skirt = Node("Ground skirt",terrain,0,0).transform;
+        for (int x = -15; x <= length + 25; x += 10)
+        {
+            for (float y = bridge ? -5.8f : -2.8f; y >= -15f; y -= 2.6f)
+            {
+                var sub = Art(soil, x, y, -22, skirt);
+                sub.color = subColor;
+                sub.flipY = true;
+            }
+        }
+    }
+
+    [MenuItem("EpochOfWar/Build Era 4 Scenes")]
     public static void Build()
     {
-        paths=Directory.GetFiles("Assets/Art","*.png",SearchOption.AllDirectories).Select(p=>p.Replace('\\','/')).Where(p=>!p.Contains("NormalMap")).ToArray();
-        var list=EditorBuildSettings.scenes.ToList();
-        foreach(string name in new[]{"Era3_Boss_StRomanus","Era4_LaHayeSainte","Era4_IronBridgeTrench","Era4_Boss_Waterloo"})
+        lit = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedLitSprite.mat");
+        unlit = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_PixelUnlit.mat");
+        if (!lit || !unlit) throw new InvalidOperationException("Missing battlefield materials");
+        foreach(string name in new[]{"Era4_LaHayeSainte","Era4_IronBridgeTrench","Era4_Boss_Waterloo"})
         {
-            var scene=EditorSceneManager.OpenScene("Assets/Scenes/Era3_TheodosianWalls.unity");
-            foreach(var inherited in Object.FindObjectsOfType<SiegeProgress>())Object.DestroyImmediate(inherited.gameObject);
+            string path = "Assets/Scenes/" + name + ".unity";
+            var scene = EditorSceneManager.OpenScene(path);
+            // Each stage keeps its own HUD, camera, player and checkpoint references.
+            // Never open or resave another era as a template.
             var roots=scene.GetRootGameObjects();
             GameObject Root(string part)=>roots.First(g=>g.name.StartsWith(part));
             var hero=Root("Hero_");
             var camera=Root("Main Camera");
             var rig=camera.GetComponent<PixelSafeCameraRig>();
-            var old=Root("Constantinople");
-            bool gate=name.Contains("Romanus"),farm=name.Contains("Haye"),bridge=name.Contains("Bridge");
+            var old=Root("Landmarks");
+            if (!old.transform.Find(name+"_Start") || !old.transform.Find("ArrowQuiver_1"))
+                throw new InvalidOperationException("Missing checkpoint template in " + path);
+            foreach (var root in roots)
+                if (root.name == "Terrain" || root.name == "Encounters" || root.name == name || root.name == "Horizon" ||
+                    root.name.StartsWith("Environment_") || root.name.StartsWith("GlobalLight2D_"))
+                    Object.DestroyImmediate(root);
+            // Guarantee zero leftover Global Light2Ds before EnvironmentFor adds the single era Global Light2D
+            foreach (var oldGlobal in Object.FindObjectsOfType<Light2D>(true)
+                         .Where(l => l.lightType == Light2D.LightType.Global)
+                         .ToArray())
+                Object.DestroyImmediate(oldGlobal.gameObject);
+            bool farm=name.Contains("Haye"),bridge=name.Contains("Bridge");
             int length=farm?260:bridge?280:40;
             terrain=new GameObject("Terrain").transform;
             props=new GameObject("Landmarks").transform;
             enemies=new GameObject("Encounters").transform;
-            field=new GameObject(name).AddComponent<CampaignField>();
-            field.hero=hero.GetComponent<HeroVitalsAndFervor>();field.length=length;
-            field.bridge=bridge;field.farm=farm;field.gate=gate;
-            foreach(var t in old.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="ShrineAres_Const_Start"||t.name=="ArrowQuiver_1"))
+            field = null;
+            if (farm || bridge)
             {
-                t.SetParent(props,true);t.position=new Vector3(t.name.StartsWith("Shrine")?3:9,0,0);
-                if(length>40)Object.Instantiate(t,new Vector3(bridge?142:64,0,0),Quaternion.identity,props);
+                field = new GameObject(name).AddComponent<CampaignField>();
+                field.hero = hero.GetComponent<HeroVitalsAndFervor>();
+                field.length = length;
+                field.bridge = bridge;
+                field.farm = farm;
+                field.effects = Effects();
+            }
+            foreach(var t in old.GetComponentsInChildren<Transform>(true).Where(t=>t.name==name+"_Start"||t.name=="ArrowQuiver_1").ToArray())
+            {
+                t.SetParent(props,true);
+                bool quiver = t.name == "ArrowQuiver_1";
+                float startX = bridge ? (quiver ? 16.5f : 11.0f) : (quiver ? 9.5f : 3.5f);
+                t.position = Vector3.right * startX;
+                if (length > 40)
+                {
+                    var copy = Object.Instantiate(t,Vector3.right * ((bridge?142:64) + (quiver?6:0)),Quaternion.identity,props);
+                    if (quiver) copy.name = "ArrowQuiver_2";
+                }
             }
             foreach(var shrine in props.GetComponentsInChildren<AresStatueSavepoint>(true))
             {
-                shrine.name=name+(shrine.transform.position.x<10?"_Start":"_Mid");
+                shrine.name=name+(shrine.transform.position.x<20?"_Start":"_Mid");
                 var sr=shrine.GetComponent<SpriteRenderer>();sr.sortingLayerName="Play";sr.sortingOrder=-1;
                 var so=new SerializedObject(shrine);
                 so.FindProperty("stageId").stringValue=name;
@@ -137,157 +416,100 @@ namespace EpochOfWar.Editor
                     var fire=Object.Instantiate(socket.parent,props);
                     fire.position=shrine.transform.position+Vector3.right*2.1f;
                     var flame=fire.GetChild(socket.GetSiblingIndex());
+                    foreach (var renderer in fire.GetComponentsInChildren<SpriteRenderer>(true))
+                    {
+                        renderer.sortingLayerName = "Play";
+                        renderer.sortingOrder = Mathf.Min(4,renderer.sortingOrder);
+                    }
                     so.FindProperty("brazierFireObject").objectReferenceValue=flame.gameObject;
                     so.FindProperty("brazierAnchor").objectReferenceValue=flame;
                     so.FindProperty("brazierPointLight").objectReferenceValue=fire.GetComponentInChildren<UnityEngine.Rendering.Universal.Light2D>(true);
                 }
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
-            Object.DestroyImmediate(old);Object.DestroyImmediate(Root("Environment_"));Object.DestroyImmediate(Root("BattlefieldStageDirector"));
+            Object.DestroyImmediate(old);
             hero.transform.position=new Vector3(6,.06f,0);
-            rig.minCameraPos=new Vector2(20,7.6f);rig.maxCameraPos=new Vector2(length-20,7.6f);rig.baseGroundCameraY=7.6f;
-            camera.transform.position=new Vector3(20,7.6f,-10);
-            var bg=new GameObject("Horizon").transform;
-            string[] layers=gate?new[]{"StRomanusDusk","StRomanus_CityDomes","StRomanus_BreachedWalls"}:
-                bridge?new[]{"IronBridgeStorm","IronBridge_MistyValley","IronBridge_DistantTruss"}:
-                farm?new[]{"FarmOvercast","Farm_WaterlooRidge","Farm_OrchardWalls"}:
-                new[]{"WaterlooStorm","Waterloo_SmokeRidge","Waterloo_ReverseSlope"};
-            for(int i=0;i<3;i++)for(int x=20;x<length+20;x+=40)
-            {
-                var r=Art(layers[i],x,bridge?-4:0,-100+i,bg);
-                r.transform.localScale=new Vector3(1,bridge?1.32f:1,1);
-            }
+            Era4HeroWiringUtility.WireEra4HeroMovesets(hero);
+            float camY = bridge ? 3.6f : 4.2f;
+            rig.minCameraPos=new Vector2(20,camY);
+            rig.maxCameraPos=new Vector2(length-20,camY);
+            rig.baseGroundCameraY=camY;
+            camera.transform.position=new Vector3(20,camY,-10);
+            EnvironmentFor(camera.GetComponent<Camera>(), name, length, bridge, farm);
             for(int i=0;i<2;i++){
                 var wall=Node("Boundary",terrain,i==0?-.5f:length+.5f,2);
                 wall.layer=10;wall.AddComponent<BoxCollider2D>().size=new Vector2(1,30);
             }
-            if(!gate){
-                field.still=Frames("Hero_E4_Saber_Idle");field.run=Frames("Hero_E4_Saber_Run");
-                field.slash=Frames("Hero_E4_Saber_Attack");field.fire=Frames("Hero_E4_Flintlock_Shot");field.down=Frames("Hero_E4_Death");
-                hero.GetComponent<HeroAnimatorDriver>().targetRenderer.sprite=field.still[0];
-            }
-            if(gate){
-                Floor("StRomanus_GateFloor",0,40);
-                Art("GatehouseArch",21,0);field.signal=Art("CityGate_Intact",21,0,-4);field.changed=Frames("CityGate_Cracked")[0];
-                Art("BrokenStairs",10,0);Floor("UpperWalkway",8,14,2,true);Floor("UpperWalkway",13,25,4,true);
-                Art("Counterweight_Rig",31,0);field.lever=Art("GroundLock_Intact",32,0);
-                Switch(field.lever,0,"GroundLock_Cut");
-                Group(0,25,"6");
-            }else if(farm){
-                Floor("Farm_CobbleGround",0,260);Floor("Farm_GranaryFloor",68,105,3,true);
-                Floor("Farm_BarnRoof",202,228,3,true);
-                foreach(int x in new[]{14,46,76,144,182,213,241})Art("Farm_StoneWall",x,0);
-                field.wood=Art("Farm_WoodenCart_Intact",115,0);Switch(Art("Farm_BackDoor_Locked",161,0),4,"Farm_BackDoor_Open");
-                Art("Farm_FlagDais",88,0);field.signal=Art("CourtyardFlag_Up",88,2);
-                field.lever=Art("BarnExitGate_Closed",255,0);field.changed=Frames("BarnExitGate_Open")[0];
-                Group(0,25,"00");Group(1,84,"002",3);Group(11,84,"113");Group(2,128,"1100");
+            if(farm){
+                Floor("TILE_Farm_CobbleGround",0,260);Floor("TILE_Farm_GranaryFloor",68,105,3,true);
+                Floor("TILE_Farm_BarnRoof",202,228,3,true);
+                foreach(int x in new[]{14,46,76,144,182,213,241})Art("PROP_Farm_StoneWall",x,0);
+                foreach (int x in new[]{28,57,97,128,169,225}) Art("PROP_Farm_LowWall",x,0);
+                field.eastFence = Art("PROP_Farm_EastFence_Closed",178,0);
+                field.fenceDown = Frames("PROP_Farm_EastFence_Lowered")[0];
+                field.lowerFlag = Frames("PROP_Farm_CourtyardFlag_Lower_12f_Sheet");
+                field.wood=Art("PROP_Farm_WoodenCart_Intact",115,0);
+                Switch(Art("PROP_Farm_BackDoor_Locked",161,0),4,"PROP_Farm_BackDoor_Open");
+                Art("PROP_Farm_FlagDais",88,0);field.signal=Art("PROP_Farm_CourtyardFlag_Up",88,2);
+                field.lever=Art("PROP_Farm_BarnExitGate_Closed",255,0);field.changed=Frames("PROP_Farm_BarnExitGate_Open")[0];
+                Group(0,25,"00");Group(1,86,"002",3);Group(11,77,"113");Group(2,128,"1100");
                 Group(3,88,"200");Group(4,99,"3");Group(5,241,"4");
             }else if(bridge){
-                Floor("IronBridge_Deck",0,36);Floor("IronBridge_Deck",36,135,0,true);
-                Floor("MudTrench",36,135,-3);Floor("IronBridge_Deck",135,178);Floor("IronBridge_Deck",184,266);Floor("IronBridge_Deck",272,280);
-                Floor("SideCatwalk",244,256,3,true);
-                Floor("Drawbridge_Flat",266,272);
+                Floor("TILE_IronBridge_Deck",0,36);Floor("TILE_IronBridge_Deck",36,135,0,true);
+                Floor("TILE_IronBridge_MudTrench",36,135,-3);Floor("TILE_IronBridge_Deck",135,178);Floor("TILE_IronBridge_Deck",184,266);Floor("TILE_IronBridge_Deck",272,280);
+                foreach (int x in new[]{36,135,178,184,266,272})
+                    Art("PROP_IronBridge_PierCap",x,-6,-7);
+                foreach (int x in new[]{178,184,266,272})
+                {
+                    bool right = x == 184 || x == 272;
+                    Art("TILE_IronBridge_BrokenEdge",x+(right?1.5f:-1.5f),-3,-2).flipX = right;
+                }
+                foreach (int x in new[]{49,95,166,212,257}) Art("PROP_IronBridge_BlastBarrier",x,0);
+                field.minecart = Frames("PROP_IronBridge_Minecart_12f_Sheet");
+                field.winch = Frames("PROP_IronBridge_Winch_Turn_12f_Sheet");
+                field.fallingBridge = Frames("PROP_IronBridge_Drawbridge_Falling_12f_Sheet");
+                field.beacon = Frames("PROP_IronBridge_ExitBeacon_Lit_8f_Sheet");
+                field.middleLeaf = Art("PROP_IronBridge_Drawbridge_Raised",178,-0.35f);
+                field.finalLeaf = Art("PROP_IronBridge_Drawbridge_Raised",266,-0.35f);
+                Floor("PROP_IronBridge_SideCatwalk",244,256,3,true);
+                Floor("PROP_IronBridge_Drawbridge_Flat",266,272);
                 var span=terrain.GetChild(terrain.childCount-1);
                 span.SetParent(field.transform);span.name="Final span";span.gameObject.SetActive(false);
-                foreach(int x in new[]{72,118,246})Art("ShortLadder",x,x>200?0:-3);
-                foreach(int x in new[]{15,70,113,149,195,228,252})Art("SteelPlate",x,0);
-                field.cart=Art("Minecart_12f",32,0);Switch(Art("BrakePin_Locked",30,0),1,"BrakePin_Released");
-                Switch(Art("Sling_Intact",175,0),2,"Sling_Cut");
-                Floor("Drawbridge_Flat",178,184);
+                foreach(int x in new[]{72,118,246})Art("PROP_IronBridge_ShortLadder",x,x>200?0:-3);
+                foreach(int x in new[]{15,66,113,154,195,228,252})Art("PROP_IronBridge_SteelPlate",x,0);
+                field.cart=Art("PROP_IronBridge_Minecart_12f_Sheet",34,0);Switch(Art("PROP_IronBridge_BrakePin_Locked",30,0),1,"PROP_IronBridge_BrakePin_Released");
+                Switch(Art("PROP_IronBridge_Sling_Intact",175,0),2,"PROP_IronBridge_Sling_Cut");
+                Floor("PROP_IronBridge_Drawbridge_Flat",178,184);
                 var mid=terrain.GetChild(terrain.childCount-1);mid.SetParent(field.transform);mid.name="Middle span";mid.gameObject.SetActive(false);
-                field.lever=Art("Winch_Locked",263,0);
-                Switch(field.lever,3,"Winch_Ready");
-                field.signal=Art("ExitBeacon_Off",277,0);
-                field.changed=Frames("Winch_Ready")[0];
-                Group(0,25,"00");Group(1,65,"0021");Group(11,65,"1113",-3);
-                Group(2,150,"0012");Group(3,193,"113");Group(4,222,"00");Group(5,253,"5");
-                field.stand=Art("IronBridge_FlagStand_Up",247,0,3);
-                Switch(field.stand,6,"IronBridge_FlagStand_Down");
+                field.lever=Art("PROP_IronBridge_Winch_Locked",263,0);
+                Switch(field.lever,3,"PROP_IronBridge_Winch_Ready");
+                field.signal=Art("PROP_IronBridge_ExitBeacon_Off",277,0);
+                field.changed=Frames("PROP_IronBridge_Winch_Ready")[0];
+                Group(0,25,"00");Group(1,65,"0021");Group(11,70,"1113",-3);
+                Group(2,150,"0012");Group(3,193,"113");Group(4,222,"00");Group(5,254,"5");
+                field.stand=Art("PROP_IronBridge_FlagStand_Up",245,0,3);
+                Switch(field.stand,6,"PROP_IronBridge_FlagStand_Down");
             }else{
-                Floor("Waterloo_MudSlope",0,40);
-                foreach(int x in new[]{7,33})Art("Waterloo_Earthwork",x,0);
-                foreach(int x in new[]{4,12,20,28,36})Art("BgInfantryLine",x,2,-10);
-                field.wood=Art("WoodenCart_Intact",20,0);field.signal=Art("FlagPole_Single",25,0);field.changed=Frames("FlagPole_Double")[0];
-                Switch(field.signal,5,"Waterloo_FlagPole_Cut");
-                Group(0,26,"7");
+                Waterloo(hero,camera.GetComponent<Camera>());
             }
-            field.fighters=enemies.GetComponentsInChildren<CampaignFighter>();
-            field.cracked=Frames("WoodenCart_Cracked")[0];
-            field.warning=Frames(gate?"StRomanus_RockShadow":"E4_ArtilleryRing");
-            field.sightline=Frames("E4_GroundSightline");
-            field.mark=Art(gate?"StRomanus_RockShadow":"E4_ArtilleryRing",16,0,3);
-            field.mark.enabled=false;
-            field.cover=props.GetComponentsInChildren<SpriteRenderer>().Where(r=>r.name.Contains("Earthwork")||r.name.Contains("StoneWall")||r.name.Contains("SteelPlate")||r==field.cart).ToArray();
-            string path="Assets/Scenes/"+name+".unity";
+            if (field)
+            {
+                field.fighters = enemies.GetComponentsInChildren<CampaignFighter>();
+                field.cracked = Frames("PROP_Farm_WoodenCart_Cracked")[0];
+                field.destroyed = Frames("PROP_Farm_WoodenCart_Destroyed")[0];
+                field.warning = field.effects.ring;
+                field.sightline = Frames("VFX_E4_GroundSightline_8f_Sheet");
+                field.mark = Art("VFX_E4_ArtilleryRing_12f_Sheet",16,0,3);
+                field.mark.enabled = false;
+                field.cover = props.GetComponentsInChildren<SpriteRenderer>().Where(r =>
+                    r.name.Contains("StoneWall") || r.name.Contains("LowWall") ||
+                    r.name.Contains("BlastBarrier") || r.name.Contains("SteelPlate") || r == field.cart).ToArray();
+            }
+
             if(!EditorSceneManager.SaveScene(scene,path))throw new Exception(path);
-            list.RemoveAll(e=>e.path==path);list.Add(new EditorBuildSettingsScene(path,true));
-            Debug.Log("STAGED "+name+" actors="+field.fighters.Length);
+            Debug.Log("STAGED "+name+" actors="+enemies.childCount);
         }
-        foreach(bool port in new[]{false,true})
-        {
-            string path="Assets/Scenes/"+(port?"Era3_GoldenHorn":"Era3_TheodosianWalls")+".unity";
-            var scene=EditorSceneManager.OpenScene(path);
-            var previous=Object.FindObjectOfType<SiegeProgress>();
-            if(previous)Object.DestroyImmediate(previous.gameObject);
-            props=new GameObject("Siege mechanisms").transform;
-            var progress=props.gameObject.AddComponent<SiegeProgress>();progress.port=port;
-            progress.spans=Object.FindObjectsOfType<ShootableRopeDrawbridge>().OrderBy(s=>s.transform.position.x).ToArray();
-            if(progress.spans.Length!=2)throw new Exception("Expected two spans: "+path);
-            for(int i=0;i<2;i++){
-                var b=progress.spans[i];b.siege=progress;b.slot=i;EditorUtility.SetDirty(b);
-                float x=(i==0?90:port?227.5f:225)-3;
-                var r=Art(port?"HornV2_Anchor_Locked":"ConstV2_GroundWinchRope_Intact",x,0,3);
-                var c=r.gameObject.AddComponent<BoxCollider2D>();c.isTrigger=true;
-                var target=r.gameObject.AddComponent<SiegeLock>();target.bridge=b;
-                target.open=Frames(port?"HornV2_Anchor_Released":"ConstV2_GroundWinchRope_Cut")[0];
-            }
-            if(!port){
-                foreach(int x in new[]{249,268})Art("ConstV2_StoneCoverBlock",x,2);
-                var hook=Art("ConstV2_Counterweight_Hanging",254,2,2);
-                hook.gameObject.AddComponent<BoxCollider2D>().isTrigger=true;
-                var gun=hook.gameObject.AddComponent<SiegeLock>();
-                gun.counterweight=progress;gun.open=Frames("ConstV2_Counterweight_Dropped")[0];
-            }
-            progress.danger=Frames(port?"HornV2_AdmiralFireline":"E4_GroundSightline");
-            if(port){
-                terrain=props;
-                const string board="TILE_Horn_WharfDeck";
-                Floor(board,101,108,2.5f,true);Floor(board,107,114,5,true);
-                Floor(board,163,170,5,true);Floor(board,169,176,2.5f,true);
-                Floor(board,245,252,3,true);Floor(board,263,270,3,true);
-                var boat=Node("Shuttle - 6s arrival",props,119,5);
-                boat.layer=11;
-                var deck=boat.AddComponent<BoxCollider2D>();
-                deck.size=new Vector2(10,.4f);deck.offset=Vector2.down*.2f;deck.usedByEffector=true;
-                const string chain="Horn_Drawbridge_Chain";
-                for(int i=0;i<14;i++){
-                    var rail=Art(chain,112+4*i,10,-2);
-                    rail.transform.rotation=Quaternion.Euler(0,0,90);
-                    rail.transform.localScale=new Vector3(.52f,4/rail.sprite.bounds.size.y,1);
-                    rail.transform.position=new Vector3(112+4*i,10,0)-rail.transform.TransformVector(rail.sprite.bounds.center);
-                }
-                foreach(float side in new[]{-4f,4f}){
-                    var rope=Art(chain,119+side,4.45f,1,boat.transform);
-                    rope.transform.localScale=new Vector3(.48f,5.55f/rope.sprite.bounds.size.y,1);
-                    rope.transform.position=new Vector3(119+side,7.225f,0)-rope.transform.TransformVector(rope.sprite.bounds.center);
-                }
-                boat.AddComponent<PlatformEffector2D>();boat.AddComponent<HarborShuttle>();
-                var hull=Art("HornV2_ShuttleBarge",119,6.05f-Frames("HornV2_ShuttleBarge")[0].bounds.size.y,2,boat.transform);
-                hull.transform.localScale=new Vector3(10/hull.sprite.bounds.size.x,1,1);
-            }
-            progress.sailing=Frames("HornV2_Fireship_12f");
-            progress.warning=Frames("HornV2_FireshipBowLine");
-            progress.raising=Frames(port?"HornV2_FlagshipFlag_Lower":"ConstV2_VictoryFlag_Raise");
-            progress.ship=Art("HornV2_Fireship_12f",94,0,6);
-            progress.sight=Art("HornV2_FireshipBowLine",94,0,7);
-            progress.flag=Art(port?"HornV2_FlagshipFlag_Lower":"ConstV2_VictoryFlag_Raise",271,2,3);
-            progress.ship.enabled=progress.sight.enabled=progress.flag.enabled=false;
-            if(!EditorSceneManager.SaveScene(scene))throw new Exception(path);
-            Debug.Log("STAGED "+path);
-        }
-        EditorBuildSettings.scenes=list.ToArray();
-        AssetDatabase.SaveAssets();
+
     }
  }
 }
-

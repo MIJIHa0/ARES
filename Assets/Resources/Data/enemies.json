@@ -1024,6 +1024,76 @@
       "goldFirstClear": 105,
       "spriteId": "ENM_E3_Elite_AdmiralCorsair",
       "trialGold": 80
+    },
+    {
+      "id": "enm_e4_line",
+      "eraOrder": 4,
+      "faction": "Era4",
+      "role": "Infantry",
+      "isElite": false,
+      "nameZh": "线列兵",
+      "maxHp": 68,
+      "attackDamage": 1,
+      "previewDamage": 11,
+      "poise": 18,
+      "goldFirstClear": 14,
+      "trialGold": 14
+    },
+    {
+      "id": "enm_e4_bayonet",
+      "eraOrder": 4,
+      "faction": "Era4",
+      "role": "Infantry",
+      "isElite": false,
+      "nameZh": "刺刀兵",
+      "maxHp": 90,
+      "attackDamage": 1,
+      "previewDamage": 13,
+      "poise": 32,
+      "goldFirstClear": 14,
+      "trialGold": 14
+    },
+    {
+      "id": "enm_e4_flag",
+      "eraOrder": 4,
+      "faction": "Era4",
+      "role": "Infantry",
+      "isElite": false,
+      "nameZh": "旗手",
+      "maxHp": 60,
+      "attackDamage": 1,
+      "previewDamage": 8,
+      "poise": 16,
+      "goldFirstClear": 14,
+      "trialGold": 14
+    },
+    {
+      "id": "enm_e4_grenadier",
+      "eraOrder": 4,
+      "faction": "Era4",
+      "role": "Infantry",
+      "isElite": false,
+      "nameZh": "掷弹兵",
+      "maxHp": 82,
+      "attackDamage": 1,
+      "previewDamage": 15,
+      "poise": 26,
+      "goldFirstClear": 14,
+      "trialGold": 14
+    },
+    {
+      "id": "enm_e4_bridge_cmd",
+      "eraOrder": 4,
+      "faction": "Era4",
+      "role": "StageEndElite",
+      "isElite": true,
+      "nameZh": "铁桥阵地指挥官",
+      "maxHp": 390,
+      "attackDamage": 1,
+      "previewDamage": 17,
+      "poise": 120,
+      "goldFirstClear": 80,
+      "trialGold": 80
     }
   ]
 }

@@ -79,6 +79,11 @@ namespace EpochOfWar.WorldMap
         [SerializeField] private Sprite iconPartisan;
         [SerializeField] private Sprite iconZweihander;
         [SerializeField] private Sprite iconArquebus;
+        [SerializeField] private Sprite iconHandcannon;
+        [SerializeField] private Sprite iconCavalrySaber;
+        [SerializeField] private Sprite iconBayonetMusket;
+        [SerializeField] private Sprite iconFlintlockPistol;
+        [SerializeField] private Sprite iconBlunderbuss;
         [SerializeField] private Sprite iconGoldCoin;
 
         private static readonly Color32 Obsidian = new Color32(22, 16, 14, 245);
@@ -171,8 +176,26 @@ namespace EpochOfWar.WorldMap
         public RunStateService RunService => runService;
         public bool IsRollingOrMoving => isRollingOrMoving;
 
+        public Sprite ResolveLateWeaponSprite(string weaponId) => weaponId switch
+        {
+            "wep_e3_handcannon" => iconHandcannon,
+            "wep_e4_cavalry_saber" => iconCavalrySaber,
+            "wep_e4_bayonet_musket" => iconBayonetMusket,
+            "wep_e4_flintlock_pistol" => iconFlintlockPistol,
+            "wep_e4_blunderbuss" => iconBlunderbuss,
+            _ => null
+        };
+
         private void Awake()
         {
+#if UNITY_EDITOR
+            // Existing scenes predate these serialized slots. The build processor fills player copies.
+            if (!iconHandcannon) iconHandcannon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_Handcannon.png");
+            if (!iconCavalrySaber) iconCavalrySaber = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_CavalrySaber.png");
+            if (!iconBayonetMusket) iconBayonetMusket = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_BayonetMusket.png");
+            if (!iconFlintlockPistol) iconFlintlockPistol = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_FlintlockPistol.png");
+            if (!iconBlunderbuss) iconBlunderbuss = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/UI_HUD_Icon_Blunderbuss.png");
+#endif
             runService = RunStateService.EnsureActive();
             BuildAudioClips();
             BuildWorldMapUi();
@@ -744,7 +767,9 @@ namespace EpochOfWar.WorldMap
             }
         }
 
-        public void OpenBlacksmithModal(bool isPostBossVisit = false)
+        public void OpenBlacksmithModal(bool isPostBossVisit = false) => ShowSmithPage(isPostBossVisit, 0);
+
+        private void ShowSmithPage(bool isPostBossVisit, int page)
         {
             CloseActiveModal(checkSmokeTrigger: false);
             activeModal = WorldMapModalKind.Blacksmith;
@@ -765,9 +790,11 @@ namespace EpochOfWar.WorldMap
 
             var eraWeapons = GetEraWeapons(runService.State.eraOrder);
             BlacksmithRules rules = runService.Data?.Weapons?.blacksmithRules;
-            for (int i = 0; i < eraWeapons.Count && i < 4; i++)
+            AddWeaponPager(frame, eraWeapons.Count, page, new Vector2(360f, -304f),
+                next => ShowSmithPage(isPostBossVisit, next));
+            for (int i = 0; page * 4 + i < eraWeapons.Count && i < 4; i++)
             {
-                WeaponData weapon = eraWeapons[i];
+                WeaponData weapon = eraWeapons[page * 4 + i];
                 float y = 150f - i * 110f;
                 RectTransform row = CreateDarkSubRow(frame, $"WeaponRow_{weapon.id}", new Vector2(0f, y), new Vector2(1056f, 98f));
 
@@ -834,7 +861,7 @@ namespace EpochOfWar.WorldMap
                             if (runService.TryBuyWeapon(capturedId))
                             {
                                 PlayClip(purchaseCoinClip, 0.65f);
-                                OpenBlacksmithModal(postBossShopActive);
+                                ShowSmithPage(postBossShopActive, page);
                             }
                             else ShowToast(LocalizationService.Get("worldmap.blacksmith.no_gold"));
                         });
@@ -851,7 +878,7 @@ namespace EpochOfWar.WorldMap
                                 if (runService.TryUpgradeWeapon(capturedId))
                                 {
                                     PlayClip(purchaseCoinClip, 0.65f);
-                                    OpenBlacksmithModal(postBossShopActive);
+                                    ShowSmithPage(postBossShopActive, page);
                                 }
                                 else ShowToast(LocalizationService.Get("worldmap.blacksmith.no_gold"));
                             });
@@ -869,7 +896,7 @@ namespace EpochOfWar.WorldMap
                             if (!equipped && runService.EquipWeapon(capturedId))
                             {
                                 PlayClip(coinChimeClip, 0.6f);
-                                OpenBlacksmithModal(postBossShopActive);
+                                ShowSmithPage(postBossShopActive, page);
                             }
                         });
                 }
@@ -891,6 +918,20 @@ namespace EpochOfWar.WorldMap
                 new Vector2(0f, 298f), new Vector2(1080f, 30f), 19, MutedText);
             GameTypography.StyleEpicTitle(sub, 19, MutedText, bold: false);
             CreateGoldPill(frame, new Vector2(516f, 356f));
+
+            // Show the equipped weapons separately from merchandise.
+            void EquippedIcon(string id, float x)
+            {
+                var sprite = ResolveLateWeaponSprite(id);
+                if (!sprite) return;
+                var icon = AddGraphic(CreateRect(frame, id, Vector2.one * .5f,
+                    new Vector2(x, 356f), new Vector2(48f, 48f)), Color.white);
+                icon.sprite = sprite;
+                icon.preserveAspect = true;
+                icon.raycastTarget = false;
+            }
+            EquippedIcon(runService.State.equippedMeleeWeaponId, -535f);
+            EquippedIcon(runService.State.equippedRangedWeaponId, -469f);
 
             // Section 1: Active Items (4 cards across top row — crisp 2-line copy, generous margins!)
             Text sec1 = CreateLabel(frame, "SecActive", LocalizationService.Get("worldmap.merchant.sec.active"),
@@ -1068,7 +1109,17 @@ namespace EpochOfWar.WorldMap
             }
         }
 
-        public void OpenLoadoutModal()
+        private void AddWeaponPager(RectTransform frame, int count, int page, Vector2 position, Action<int> select)
+        {
+            int pages = (count + 3) / 4;
+            if (pages < 2) return;
+            CreateButton(frame, "WeaponPage", $"{page + 1} / {pages}  >", position,
+                new Vector2(150f, 44f), BronzeBtn, () => select((page + 1) % pages));
+        }
+
+        public void OpenLoadoutModal() => ShowLoadoutPage(0);
+
+        private void ShowLoadoutPage(int page)
         {
             CloseActiveModal(checkSmokeTrigger: false);
             activeModal = WorldMapModalKind.Loadout;
@@ -1083,9 +1134,10 @@ namespace EpochOfWar.WorldMap
             GameTypography.StyleEpicTitle(wSec, 22, GoldText, bold: true);
 
             string[] owned = runService.State.ownedWeaponIds ?? Array.Empty<string>();
-            for (int i = 0; i < owned.Length && i < 4; i++)
+            AddWeaponPager(frame, owned.Length, page, new Vector2(420f, 242f), ShowLoadoutPage);
+            for (int i = 0; page * 4 + i < owned.Length && i < 4; i++)
             {
-                string wid = owned[i];
+                string wid = owned[page * 4 + i];
                 WeaponData wd = runService.Data?.GetWeapon(wid);
                 if (wd == null) continue;
                 int lvl = runService.GetWeaponUpgradeLevel(wid);
@@ -1120,7 +1172,7 @@ namespace EpochOfWar.WorldMap
                     new Vector2(0f, -44f), new Vector2(158f, 36f), eq ? BronzeBtnActive : BronzeBtn, () =>
                     {
                         if (!eq && runService.EquipWeapon(captured))
-                            OpenLoadoutModal();
+                            ShowLoadoutPage(page);
                     });
             }
 
@@ -1807,7 +1859,8 @@ namespace EpochOfWar.WorldMap
         private void RefreshTrackVisuals()
         {
             if (baseMapImage)
-                baseMapImage.color = IsEra3 ? new Color32(232, 212, 210, 255) : (IsEra2 ? new Color32(218, 224, 236, 255) : Color.white);
+                baseMapImage.color = runService.State.eraOrder == 4 ? new Color32(130, 164, 236, 255) :
+                    IsEra3 ? new Color32(232, 212, 210, 255) : (IsEra2 ? new Color32(218, 224, 236, 255) : Color.white);
 
             WorldMapNodeState[] nodes = runService.State.nodes;
             if (nodes == null || nodeImages.Count != nodes.Length)
@@ -2128,7 +2181,9 @@ namespace EpochOfWar.WorldMap
                 "wep_e3_kilij" => iconKilij ? iconKilij : (iconLongsword ? iconLongsword : iconGladius),
                 "wep_e3_partisan" => iconPartisan ? iconPartisan : (iconHalberd ? iconHalberd : iconPilum),
                 "wep_e3_zweihander" => iconZweihander ? iconZweihander : (iconWarhammer ? iconWarhammer : iconLabrys),
-                "wep_e3_arquebus" or "wep_e3_handcannon" => iconArquebus ? iconArquebus : (iconArbalest ? iconArbalest : iconBow),
+                "wep_e3_handcannon" or "wep_e4_cavalry_saber" or "wep_e4_bayonet_musket" or
+                    "wep_e4_flintlock_pistol" or "wep_e4_blunderbuss" => ResolveLateWeaponSprite(weaponId),
+                "wep_e3_arquebus" => iconArquebus ? iconArquebus : (iconArbalest ? iconArbalest : iconBow),
                 _ => iconPilum
             };
         }

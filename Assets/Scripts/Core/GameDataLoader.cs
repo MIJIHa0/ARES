@@ -83,7 +83,17 @@ namespace EpochOfWar.Core
                 float scale = enemy.isElite ? Trial.eliteScale : Trial.troopScale;
                 enemy.maxHp = Mathf.Max(Trial.minTroopHp[enemy.eraOrder - 1], Mathf.RoundToInt(enemy.maxHp * scale));
             }
-            foreach (var enemy in Trial.era4Enemies) TuneHealth(enemy);
+            // Keep campaign-only fighters in their existing trial roster. Both rosters
+            // share the same baseline data and each fighter is scaled exactly once.
+            var campaignIds = new HashSet<string>();
+            for (int i = 0; i < Trial.era4Enemies.Length; i++)
+            {
+                string id = Trial.era4Enemies[i].id;
+                var baseline = Find(Enemies.enemies, id, static enemy => enemy.id);
+                if (baseline == null || !campaignIds.Add(id))
+                    throw new InvalidDataException("Missing or duplicate campaign fighter " + id);
+                Trial.era4Enemies[i] = baseline;
+            }
             hero.invulnerabilitySeconds = hero.previewInvulnerabilitySeconds;
             hero.respawnInvulnerabilitySeconds = hero.previewRespawnInvulnerabilitySeconds;
             foreach (var enemy in Enemies.enemies)
@@ -92,7 +102,9 @@ namespace EpochOfWar.Core
                     throw new InvalidDataException("Invalid damage for " + enemy.id);
                 TuneHealth(enemy);
                 enemy.attackDamage = enemy.previewDamage;
+                enemy.goldFirstClear = enemy.trialGold;
             }
+            Enemies.enemies = Array.FindAll(Enemies.enemies, enemy => !campaignIds.Contains(enemy.id));
             foreach (var boss in Bosses.bosses)
             {
                 if (boss.attackDamage != 1 || boss.hazardDamage != 1 || boss.previewDamage <= 0 ||
@@ -134,7 +146,6 @@ namespace EpochOfWar.Core
                 enchant.meleeDamageMultiplier = Trial.multiplier;
                 Enemies.combatRules.warCryBuff.cooldownSeconds = Trial.cryCooldown;
                 Enemies.combatRules.warCryBuff.durationSeconds = Trial.cryDuration;
-                foreach (var enemy in Enemies.enemies) enemy.goldFirstClear = enemy.trialGold;
                 foreach (var item in ItemsAndRelics.activeItems)
                     if (item.id == "item_war_salve") item.effectValue = Trial.salve;
                 foreach (var relic in ItemsAndRelics.passiveRelics)

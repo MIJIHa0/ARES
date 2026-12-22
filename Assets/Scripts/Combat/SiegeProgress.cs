@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using EpochOfWar.Core;
 using EpochOfWar.Player;
 using UnityEngine;
@@ -13,6 +13,54 @@ namespace EpochOfWar.Combat
         public ShootableRopeDrawbridge[] spans;
         public SpriteRenderer ship, flag, sight;
         public Sprite[] sailing, raising, warning;
+        public SpriteRenderer exitBeaconRenderer;
+        public Sprite[] exitBeaconLitFrames, muzzleChargeFrames, trenchDustFrames, dropLineFrames;
+        public SpriteRenderer[] dropEffects;
+        public Material cueMaterial;
+        public SpriteRenderer[] chargeEffects;
+        float chargeStart, chargeDuration, chargeDirection;
+        readonly float[] drops = { -1f, -1f };
+
+        internal void BeginCharge(float direction, float seconds, bool visible)
+        {
+            chargeStart = Time.time;
+            chargeDuration = visible ? seconds : 0;
+            chargeDirection = direction;
+        }
+
+        static Sprite Frame(Sprite[] frames, float fraction) =>
+            frames[Mathf.Clamp((int)(fraction * frames.Length), 0, frames.Length - 1)];
+
+        void UpdateEffects()
+        {
+            if (chargeEffects != null)
+            {
+                bool show = hero.IsAlive && elite.isActiveAndEnabled && elite.IsAlive &&
+                    elite.SiegeStep > 0 && Time.time - chargeStart < chargeDuration;
+                for (int i = 0; i < chargeEffects.Length; i++)
+                {
+                    var cue = chargeEffects[i];
+                    cue.enabled = show;
+                    if (!show) continue;
+                    cue.sprite = Frame(port ? danger : muzzleChargeFrames, (Time.time - chargeStart) / chargeDuration);
+                    cue.flipX = chargeDirection < 0;
+                    float dx = port ? (i - 1) * cue.sprite.bounds.size.x : chargeDirection * 2;
+                    cue.transform.position = elite.transform.position + new Vector3(dx, port ? 0 : .65f);
+                }
+            }
+            if (port || dropEffects == null) return;
+            for (int i = 0; i < dropEffects.Length; i++)
+            {
+                if (drops[i] < 0) continue;
+                float age = Time.time - drops[i];
+                var cue = dropEffects[i];
+                cue.enabled = age < 1.6f;
+                if (!cue.enabled) { drops[i] = -1; continue; }
+                cue.sprite = age < .9f ? Frame(dropLineFrames, age / .9f)
+                    : Frame(trenchDustFrames, (age - .9f) / .7f);
+            }
+        }
+
         RunStateService run;
         HeroVitalsAndFervor hero;
         EnemyUnitController[] units;
@@ -41,6 +89,7 @@ namespace EpochOfWar.Combat
             var all=FindObjectsByType<EnemyUnitController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                 .Where(a=>a.gameObject.scene==gameObject.scene).OrderBy(a=>a.transform.position.x).ToArray();
             elite=all.First(a=>a.IsElite);eliteHome=elite.transform.position;elite.siegeFrames=danger;
+            if (chargeEffects != null && chargeEffects.Length > 0) elite.siegeVisuals = this;
             var normal=all.Where(a=>!a.IsElite).ToArray();
             int count=Mathf.Min(normal.Length,run.Data.Trial.rosterSizes[port?1:0]);
             units=Enumerable.Range(0,count).Select(i=>normal[Mathf.RoundToInt(i*(normal.Length-1f)/Mathf.Max(1,count-1))]).ToArray();
@@ -84,6 +133,7 @@ namespace EpochOfWar.Combat
         public void Unlock(int i)
         {
             if(!Active || !run.MarkField(1<<i))return;
+            if (!port) drops[i] = Time.time;
             if(port){
                 CombatEventBus.RaiseToast((run.FieldHas(1)?1:0)+(run.FieldHas(2)?1:0)+" / 2");
                 if(i==0 && run.MarkField(4)){crossing=Time.time;hit=false;}
@@ -98,6 +148,7 @@ namespace EpochOfWar.Combat
         void Update()
         {
             if(!Active||done||Time.timeScale<=0)return;
+            UpdateEffects();
             if(!hero.IsAlive){
                 dead=true;crossing=-1;ship.enabled=sight.enabled=false;
                 return;
@@ -160,6 +211,8 @@ namespace EpochOfWar.Combat
                     victory=Time.time;
                     CombatEventBus.RaiseToast(LocalizationService.Get("hud.siege.reach_flag"));
                 }
+                if (exitBeaconRenderer && exitBeaconLitFrames?.Length > 0)
+                    exitBeaconRenderer.sprite = exitBeaconLitFrames[(int)((Time.time - victory) * 12) % exitBeaconLitFrames.Length];
                 flag.enabled=true;
                 flag.sprite=raising[Mathf.Min(raising.Length-1,(int)((Time.time-victory)*12))];
                 if(Time.time-victory>=1 && p.x>=270){
@@ -187,7 +240,7 @@ namespace EpochOfWar.Combat
             ship.transform.position=new Vector3(x,0);
             ship.sprite=sailing[(int)(t*12)%sailing.Length];
             if(!hit && Mathf.Abs(p.x-x)<3 && p.y<1.8f){
-                hit=true;DamageRules.ApplyHostileDamage(hero,Vector2.right,3,ship.gameObject,damage:12,attackId:DamageRules.NewAttackId());
+                hit=true;DamageRules.ApplyHostileDamage(hero,Vector2.right,3,ship.gameObject,damage:run.Data.Trial.fireline,attackId:DamageRules.NewAttackId());
             }
             foreach(var a in units)
                 if(a.isActiveAndEnabled && a.IsAlive && a.transform.position.y<1.8f && Mathf.Abs(a.transform.position.x-x)<2 && burned.Add(a))

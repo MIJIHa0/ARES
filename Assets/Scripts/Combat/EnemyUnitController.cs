@@ -283,6 +283,7 @@ namespace EpochOfWar.Combat
         }
 
         public Sprite[] siegeFrames;
+        internal SiegeProgress siegeVisuals;
         readonly AttackCue siegeCue=new AttackCue();
         public int SiegeStep=>siegeStep;
         private float siegeAt;
@@ -314,8 +315,8 @@ namespace EpochOfWar.Combat
                 siegeDir=Mathf.Sign(dx);SetFacing(dx>0);
                 siegeStep=1;siegeAt=now+(gun?1.2f:1.4f);
                 EnterState(gun?EnemyAiState.Windup:EnemyAiState.Guard,now);
-                if(gun || ElitePhase==2)siegeCue.Show(transform,siegeFrames,transform.position.x+(gun?13*siegeDir:0),transform.position.y+.3f,gun?26:24,gun?1.2f:1.4f,siegeDir<0);
-                CombatEventBus.RaiseToast(gun?"炮击 / Cannon":ElitePhase==2?"火线 / Fire line":"盾冲 / Charge");
+                if (siegeVisuals) siegeVisuals.BeginCharge(siegeDir, siegeAt - now, gun || ElitePhase == 2);
+                else if(gun || ElitePhase==2)siegeCue.Show(transform,siegeFrames,transform.position.x+(gun?13*siegeDir:0),transform.position.y+.3f,gun?26:24,gun?1.2f:1.4f,siegeDir<0);
                 return;
             }
             if(siegeStep==3){
@@ -339,7 +340,10 @@ namespace EpochOfWar.Combat
                 if(!cover && dx*siegeDir>0 && Mathf.Abs(dx)<26 && Mathf.Abs(playerTarget.position.y-transform.position.y)<2.8f)
                     DamageRules.ApplyHostileDamage(target,Vector2.right*siegeDir,4,gameObject,damage:database.Trial.heavyEnemy,attackId:DamageRules.NewAttackId());
                 if(siegeStep==1 && ElitePhase==2){siegeStep=2;siegeAt=now+.95f;
-                    siegeCue.Show(transform,siegeFrames,transform.position.x+13*siegeDir,transform.position.y+.3f,26,.95f,siegeDir<0);return;}
+                    if (siegeVisuals) siegeVisuals.BeginCharge(siegeDir, siegeAt - now, true);
+                    else siegeCue.Show(transform,siegeFrames,transform.position.x+13*siegeDir,transform.position.y+.3f,26,.95f,siegeDir<0);
+                    return;
+                }
                 InterruptSiege(2);return;
             }
             if(siegeStep==1 && ElitePhase==2){

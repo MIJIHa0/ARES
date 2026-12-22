@@ -28,7 +28,7 @@ namespace EpochOfWar.Core
             }
             Row(0,0,"A / D","左右移动","Move left / right");
             Row(0,1,"W / Space","短按小跳，长按高跳","Tap / hold to jump");
-            Row(0,2,"S + Space","下穿单向平台","Drop through platform");
+            Row(0,2,"S / ↓","下穿单向平台","Drop through platform");
             Row(0,3,"Shift / K","冲刺，命中前闪避","Dash just before a hit");
             Row(0,4,"J / LMB","近战连击，空中跳劈","Melee / air strike");
             Row(0,5,"U / RMB","射击 / 按住右键瞄准","Shoot / hold to aim");
@@ -47,7 +47,7 @@ namespace EpochOfWar.Core
                 PlayerPrefs.SetInt(Sound,v);PlayerPrefs.Save();AudioListener.volume=v*.1f;refresh();
             }
             button(-505,-222,70,"-",()=>Volume(-1));
-            label(-345,-222,(en?"Volume ":"音量 ")+Level*10+"%",false);
+            label(-345,-222,LocalizationService.Get("pause.volume")+" "+Level*10+"%",false);
             button(-185,-222,70,"+",()=>Volume(1));
             bool full=PlayerPrefs.GetInt(Display,Screen.fullScreen?1:0)!=0;
             button(40,-222,280,full?(en?"Windowed":"切换窗口"):(en?"Fullscreen":"切换全屏"),()=>{

@@ -43,7 +43,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 0
   alignment: 0
@@ -95,7 +95,175 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites: []
+    sprites:
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F01
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 64
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9292bf383691f5e4ba503751b8dd5720
+      internalID: 769133786
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F02
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 64
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ec1d79c59c36df0499d55a223827dd82
+      internalID: 175875873
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F03
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 64
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bad173c4362aab941bb414fdacd81730
+      internalID: -458267965
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F04
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 64
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: f1f7deb9bf442314083351e79b7d98da
+      internalID: -985982191
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F05
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 099197d68c967bf46b23f06793311341
+      internalID: 1151324303
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F06
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 0
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c9155814344dc9042a1badd22974615f
+      internalID: 1394130143
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F07
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 0
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ae791d2b5dd1b6e43b2b2f9dd35f1940
+      internalID: -269044059
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F08
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 0
+        width: 48
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e103123816682b941b10eefc4c6f8873
+      internalID: 446996422
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     physicsShape: []
     bones: []
@@ -108,7 +276,15 @@ TextureImporter:
     secondaryTextures:
     - texture: {fileID: 2800000, guid: ade388f49326f154db91ff64062ef6f3, type: 3}
       name: _NormalMap
-    nameFileIdTable: {}
+    nameFileIdTable:
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F01: 769133786
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F02: 175875873
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F03: -458267965
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F04: -985982191
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F05: 1151324303
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F06: 1394130143
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F07: -269044059
+      PROP_IronBridge_ExitBeacon_Lit_8f_Sheet_F08: 446996422
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

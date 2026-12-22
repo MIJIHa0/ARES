@@ -13,7 +13,7 @@ OcclusionCullingSettings:
 --- !u!104 &2
 RenderSettings:
   m_ObjectHideFlags: 0
-  serializedVersion: 10
+  serializedVersion: 9
   m_Fog: 0
   m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   m_FogMode: 3
@@ -42,8 +42,8 @@ RenderSettings:
 --- !u!157 &3
 LightmapSettings:
   m_ObjectHideFlags: 0
-  serializedVersion: 13
-  m_BakeOnSceneLoad: 0
+  serializedVersion: 12
+  m_GIWorkflowMode: 1
   m_GISettings:
     serializedVersion: 2
     m_BounceScale: 1
@@ -66,9 +66,12 @@ LightmapSettings:
     m_LightmapParameters: {fileID: 0}
     m_LightmapsBakeMode: 1
     m_TextureCompression: 1
+    m_FinalGather: 0
+    m_FinalGatherFiltering: 1
+    m_FinalGatherRayCount: 256
     m_ReflectionCompression: 2
     m_MixedBakeMode: 2
-    m_BakeBackend: 2
+    m_BakeBackend: 1
     m_PVRSampling: 1
     m_PVRDirectSampleCount: 32
     m_PVRSampleCount: 512
@@ -76,24 +79,24 @@ LightmapSettings:
     m_PVREnvironmentSampleCount: 256
     m_PVREnvironmentReferencePointCount: 2048
     m_PVRFilteringMode: 1
-    m_PVRDenoiserTypeDirect: 2
-    m_PVRDenoiserTypeIndirect: 2
-    m_PVRDenoiserTypeAO: 2
+    m_PVRDenoiserTypeDirect: 1
+    m_PVRDenoiserTypeIndirect: 1
+    m_PVRDenoiserTypeAO: 1
     m_PVRFilterTypeDirect: 0
     m_PVRFilterTypeIndirect: 0
     m_PVRFilterTypeAO: 0
     m_PVREnvironmentMIS: 1
     m_PVRCulling: 1
     m_PVRFilteringGaussRadiusDirect: 1
-    m_PVRFilteringGaussRadiusIndirect: 1
-    m_PVRFilteringGaussRadiusAO: 1
+    m_PVRFilteringGaussRadiusIndirect: 5
+    m_PVRFilteringGaussRadiusAO: 2
     m_PVRFilteringAtrousPositionSigmaDirect: 0.5
     m_PVRFilteringAtrousPositionSigmaIndirect: 2
     m_PVRFilteringAtrousPositionSigmaAO: 1
     m_ExportTrainingData: 0
     m_TrainingDataDestination: TrainingData
     m_LightProbeSampleCountMultiplier: 4
-  m_LightingDataAsset: {fileID: 20201, guid: 0000000000000000f000000000000000, type: 0}
+  m_LightingDataAsset: {fileID: 0}
   m_LightingSettings: {fileID: 0}
 --- !u!196 &4
 NavMeshSettings:
@@ -119,7 +122,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &245694894
+--- !u!1 &998004536
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,9 +130,132 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 245694897}
-  - component: {fileID: 245694896}
-  - component: {fileID: 245694895}
+  - component: {fileID: 998004538}
+  - component: {fileID: 998004537}
+  m_Layer: 0
+  m_Name: WorldMap_Director
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &998004537
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 998004536}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 944a65f01a19dc8488211253e4693c3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  parchmentBaseMap: {fileID: 21300000, guid: 39ac6fd4cf4c52542a0dcb18942fe1c7, type: 3}
+  boneDieFrames:
+  - {fileID: 2199513232701283362, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -672109868331971048, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -5590586961359922263, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -8223889474149554263, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 6346548063729208545, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 7217435109791533665, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 1517105142196080389, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -8117624840295209039, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -5565911367888473789, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 8939370208926359421, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 2427606683603013642, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 5476306356608256502, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: 436940757708002870, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  - {fileID: -547713678212737696, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
+  heroPawnSprite: {fileID: 21300000, guid: 69ad1e6b4861ef84ca5907133bb6edbe, type: 3}
+  heroPawnEra2Sprite: {fileID: 21300000, guid: 6f852aca033cd0e40873f164319ff15b, type: 3}
+  heroPawnEra3Sprite: {fileID: 21300000, guid: 3c3b9b355f9d222479bae34c5d0fd668, type: 3}
+  heroPawnEra4Sprite: {fileID: 21300000, guid: 9b1457c45bcfedc4593fe10580304c7e, type: 3}
+  romanStandardSprite: {fileID: 21300000, guid: 9effbdf0f773ab44dad762fd2fdf8e6d, type: 3}
+  medievalStandardSprite: {fileID: 21300000, guid: 005cf4734084f5b418992d26b5adde05, type: 3}
+  byzantineStandardSprite: {fileID: 21300000, guid: 706cf13d65efb174299be6ffc2c8f106, type: 3}
+  napoleonStandardSprite: {fileID: 21300000, guid: 51b377011298fed4499d878f0b9f7d87, type: 3}
+  nodeMedallions:
+  - {fileID: -1989363828896448329, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  - {fileID: -6771054479811640021, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  - {fileID: -8790849313264962583, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  - {fileID: -6540536206951945119, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  - {fileID: -5557941156778186502, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  - {fileID: -6715497042197355937, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
+  bossWaxSealSprite: {fileID: 21300000, guid: 046138a3646b8884db3195ef39513a74, type: 3}
+  bossWaxSealEra2Sprite: {fileID: 21300000, guid: 04d4b74634419474d98541617d951fcf, type: 3}
+  bossWaxSealEra3Sprite: {fileID: 21300000, guid: bb5f30e0fea2be44e973a7fe01e735a9, type: 3}
+  bossWaxSealEra4Sprite: {fileID: 21300000, guid: 1a719e47466d5e84fa885e746c94b5a3, type: 3}
+  prefWaxSeals:
+  - {fileID: -6298770679449298144, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
+  - {fileID: 8713264841605359655, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
+  - {fileID: 2919134623925166128, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
+  - {fileID: 6038709432549682771, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
+  itemAndRelicIcons:
+  - {fileID: 5924767886510794642, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -5759111336170626666, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -6467850750144073583, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -459165681688325691, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: 3833123829890150081, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: 8360400097289690890, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -3193935690885201729, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -6104752569204695718, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: -6605951299427074054, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  - {fileID: 7819548960101816156, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
+  warSmokeFrameSprite: {fileID: 21300000, guid: 9bb8c1d4293f74d459c85266cb21f9cd, type: 3}
+  warSmokeFillSprite: {fileID: 21300000, guid: fbfe8b5d2c6d1d44bb43d964c68d3e3f, type: 3}
+  bronzePanelSprite: {fileID: 21300000, guid: e363376f155881b49a20f825e6a79ac4, type: 3}
+  titlePlaqueSprite: {fileID: 21300000, guid: 1c4db578a4820ec42958280f56da9180, type: 3}
+  parchmentCardSprite: {fileID: 21300000, guid: 4332c6f082fe08049b9ba93f6f748287, type: 3}
+  verticalParchmentSprite: {fileID: 21300000, guid: 27c03435d5cfbae48b37bcd684b8ae24, type: 3}
+  slotCardSprite: {fileID: 21300000, guid: 73d6417567ed4da49bf9e4c3c2207c87, type: 3}
+  btnCrimsonSprite: {fileID: 21300000, guid: 95197564a6d19ae49a0f653616226f8e, type: 3}
+  btnBronzeSprite: {fileID: 21300000, guid: 92f4887e61df3684584f969a05e01b14, type: 3}
+  tooltipFrameSprite: {fileID: 21300000, guid: 68eced8020187c14fbf9e1ffec9d6a56, type: 3}
+  iconPilum: {fileID: 21300000, guid: dc0c37eb869ac004e8e4df08fc921198, type: 3}
+  iconGladius: {fileID: 21300000, guid: 7e9e5e77d0cd75148bf6b905ccbed3f2, type: 3}
+  iconLabrys: {fileID: 21300000, guid: 493a5d76b6169d7408fc8fd0f80c8d19, type: 3}
+  iconBow: {fileID: 21300000, guid: b8d7855fbeba5af489c82d5f0d08b3d6, type: 3}
+  iconLongsword: {fileID: 21300000, guid: 415c450732db2dc469b6c7c568fe587d, type: 3}
+  iconHalberd: {fileID: 21300000, guid: b8414deedb44a08479e2471740fb64aa, type: 3}
+  iconWarhammer: {fileID: 21300000, guid: d10e5c964b766d544a66da5116ec1d61, type: 3}
+  iconArbalest: {fileID: 21300000, guid: b1d4297a3fd976a46b869b202e4ac8de, type: 3}
+  iconKilij: {fileID: 21300000, guid: 4073cc9e30588f64981943565421f32a, type: 3}
+  iconPartisan: {fileID: 21300000, guid: 26a71bd630f149e40abef20491da21ae, type: 3}
+  iconZweihander: {fileID: 21300000, guid: 1f56991451dc2d64e8a29e64e5932f25, type: 3}
+  iconArquebus: {fileID: 21300000, guid: 7e44152d7610a364f93039f563ebde00, type: 3}
+  iconHandcannon: {fileID: 21300000, guid: a07fc1c6d283ec5409b0d61f3701298b, type: 3}
+  iconCavalrySaber: {fileID: 21300000, guid: 95f5ab84aeac4294db0ddb39ef2c7518, type: 3}
+  iconBayonetMusket: {fileID: 21300000, guid: 65438081112cb574bb2fe33dfb3d0166, type: 3}
+  iconFlintlockPistol: {fileID: 21300000, guid: 5dafe704a24404747a45bd7e4a2b6320, type: 3}
+  iconBlunderbuss: {fileID: 21300000, guid: 55681002aadfbff44be8f6711680cee2, type: 3}
+  iconGoldCoin: {fileID: 21300000, guid: db4d2e34b0a1214449ace3a6cf64cd1e, type: 3}
+--- !u!4 &998004538
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 998004536}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1830196554
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1830196557}
+  - component: {fileID: 1830196556}
+  - component: {fileID: 1830196555}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -137,21 +263,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!81 &245694895
+--- !u!81 &1830196555
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 245694894}
+  m_GameObject: {fileID: 1830196554}
   m_Enabled: 1
---- !u!20 &245694896
+--- !u!20 &1830196556
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 245694894}
+  m_GameObject: {fileID: 1830196554}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
@@ -196,13 +322,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!4 &245694897
+--- !u!4 &1830196557
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 245694894}
+  m_GameObject: {fileID: 1830196554}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: -10}
@@ -210,124 +336,10 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1811032705
-GameObject:
+--- !u!1660057539 &9223372036854775807
+SceneRoots:
   m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1811032707}
-  - component: {fileID: 1811032706}
-  m_Layer: 0
-  m_Name: WorldMap_Director
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1811032706
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1811032705}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 944a65f01a19dc8488211253e4693c3f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: EpochOfWar.WorldMap::EpochOfWar.WorldMap.WorldMapController
-  parchmentBaseMap: {fileID: 21300000, guid: 39ac6fd4cf4c52542a0dcb18942fe1c7, type: 3}
-  boneDieFrames:
-  - {fileID: 2199513232701283362, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -672109868331971048, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -5590586961359922263, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -8223889474149554263, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 6346548063729208545, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 7217435109791533665, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 1517105142196080389, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -8117624840295209039, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -5565911367888473789, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 8939370208926359421, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 2427606683603013642, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 5476306356608256502, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: 436940757708002870, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  - {fileID: -547713678212737696, guid: 73a2094f5d182eb409d2fa2411e9dc49, type: 3}
-  heroPawnSprite: {fileID: 21300000, guid: 69ad1e6b4861ef84ca5907133bb6edbe, type: 3}
-  heroPawnEra2Sprite: {fileID: 21300000, guid: 6f852aca033cd0e40873f164319ff15b, type: 3}
-  heroPawnEra4Sprite: {fileID: 21300000, guid: 9b1457c45bcfedc4593fe10580304c7e, type: 3}
-  heroPawnEra3Sprite: {fileID: 21300000, guid: 3c3b9b355f9d222479bae34c5d0fd668, type: 3}
-  romanStandardSprite: {fileID: 21300000, guid: 9effbdf0f773ab44dad762fd2fdf8e6d, type: 3}
-  medievalStandardSprite: {fileID: 21300000, guid: 005cf4734084f5b418992d26b5adde05, type: 3}
-  napoleonStandardSprite: {fileID: 21300000, guid: 51b377011298fed4499d878f0b9f7d87, type: 3}
-  byzantineStandardSprite: {fileID: 21300000, guid: 706cf13d65efb174299be6ffc2c8f106, type: 3}
-  nodeMedallions:
-  - {fileID: -1989363828896448329, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  - {fileID: -6771054479811640021, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  - {fileID: -8790849313264962583, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  - {fileID: -6540536206951945119, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  - {fileID: -5557941156778186502, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  - {fileID: -6715497042197355937, guid: ac833ff1ba7a5f44586c1942e1ec9916, type: 3}
-  bossWaxSealSprite: {fileID: 21300000, guid: 046138a3646b8884db3195ef39513a74, type: 3}
-  bossWaxSealEra2Sprite: {fileID: 21300000, guid: 04d4b74634419474d98541617d951fcf, type: 3}
-  bossWaxSealEra4Sprite: {fileID: 21300000, guid: 1a719e47466d5e84fa885e746c94b5a3, type: 3}
-  bossWaxSealEra3Sprite: {fileID: 21300000, guid: bb5f30e0fea2be44e973a7fe01e735a9, type: 3}
-  prefWaxSeals:
-  - {fileID: -6298770679449298144, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
-  - {fileID: 8713264841605359655, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
-  - {fileID: 2919134623925166128, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
-  - {fileID: 6038709432549682771, guid: 9d8356aa58c2ee245b3ae663c47cbee5, type: 3}
-  itemAndRelicIcons:
-  - {fileID: 5924767886510794642, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -5759111336170626666, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -6467850750144073583, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -459165681688325691, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: 3833123829890150081, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: 8360400097289690890, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -3193935690885201729, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -6104752569204695718, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: -6605951299427074054, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  - {fileID: 7819548960101816156, guid: 004b49bf96f95db478e58b1aa009ae29, type: 3}
-  warSmokeFrameSprite: {fileID: 21300000, guid: 9bb8c1d4293f74d459c85266cb21f9cd, type: 3}
-  warSmokeFillSprite: {fileID: 21300000, guid: fbfe8b5d2c6d1d44bb43d964c68d3e3f, type: 3}
-  bronzePanelSprite: {fileID: 21300000, guid: e363376f155881b49a20f825e6a79ac4, type: 3}
-  titlePlaqueSprite: {fileID: 21300000, guid: 1c4db578a4820ec42958280f56da9180, type: 3}
-  parchmentCardSprite: {fileID: 21300000, guid: 4332c6f082fe08049b9ba93f6f748287, type: 3}
-  verticalParchmentSprite: {fileID: 21300000, guid: 27c03435d5cfbae48b37bcd684b8ae24, type: 3}
-  slotCardSprite: {fileID: 21300000, guid: 73d6417567ed4da49bf9e4c3c2207c87, type: 3}
-  btnCrimsonSprite: {fileID: 21300000, guid: 95197564a6d19ae49a0f653616226f8e, type: 3}
-  btnBronzeSprite: {fileID: 21300000, guid: 92f4887e61df3684584f969a05e01b14, type: 3}
-  tooltipFrameSprite: {fileID: 21300000, guid: 68eced8020187c14fbf9e1ffec9d6a56, type: 3}
-  iconPilum: {fileID: 21300000, guid: dc0c37eb869ac004e8e4df08fc921198, type: 3}
-  iconGladius: {fileID: 21300000, guid: 7e9e5e77d0cd75148bf6b905ccbed3f2, type: 3}
-  iconLabrys: {fileID: 21300000, guid: 493a5d76b6169d7408fc8fd0f80c8d19, type: 3}
-  iconBow: {fileID: 21300000, guid: b8d7855fbeba5af489c82d5f0d08b3d6, type: 3}
-  iconLongsword: {fileID: 21300000, guid: 415c450732db2dc469b6c7c568fe587d, type: 3}
-  iconHalberd: {fileID: 21300000, guid: b8414deedb44a08479e2471740fb64aa, type: 3}
-  iconWarhammer: {fileID: 21300000, guid: d10e5c964b766d544a66da5116ec1d61, type: 3}
-  iconArbalest: {fileID: 21300000, guid: b1d4297a3fd976a46b869b202e4ac8de, type: 3}
-  iconKilij: {fileID: 21300000, guid: 4073cc9e30588f64981943565421f32a, type: 3}
-  iconPartisan: {fileID: 21300000, guid: 26a71bd630f149e40abef20491da21ae, type: 3}
-  iconZweihander: {fileID: 21300000, guid: 1f56991451dc2d64e8a29e64e5932f25, type: 3}
-  iconArquebus: {fileID: 21300000, guid: 7e44152d7610a364f93039f563ebde00, type: 3}
-  iconGoldCoin: {fileID: 21300000, guid: db4d2e34b0a1214449ace3a6cf64cd1e, type: 3}
---- !u!4 &1811032707
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1811032705}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_RootOrder: 1
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_Roots:
+  - {fileID: 1830196557}
+  - {fileID: 998004538}

@@ -1,148 +1,619 @@
-using System.Linq;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using UnityEngine;
-using UnityEditor;
-using UnityEditor.SceneManagement;
+using System.Linq;
 using EpochOfWar.Combat;
 using EpochOfWar.Player;
 using EpochOfWar.Rendering;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
 
 namespace EpochOfWar.Editor
 {
     public static class FerryBuilder
     {
+        const string Source = "Assets/Scenes/Gate2_Thermopylae_Sandbox.unity";
         const string PathName = "Assets/Scenes/Tutorial_Ferry.unity";
+        const string StageFerry = "Assets/Art/Era1/StageFerry";
+        const string EnemyArt = "Assets/Art/Era1/Enemies/Thermopylae";
+        const string ThermopylaeArt = "Assets/Art/Era1/Thermopylae";
+        const string VfxArt = "Assets/Art/Era1/VFX";
+        const string PropsAnim = "Assets/Art/Era1/PropsAnim";
+        const string LitMatPath = "Assets/Materials/MAT_QuantizedLitSprite.mat";
+        const string UnlitMatPath = "Assets/Materials/MAT_PixelUnlit.mat";
+        const string MirrorWaterMatPath = "Assets/Materials/MAT_KingdomMirrorWater.mat";
+        const int GroundLayer = 10;
+        const int DeckLayer = 11;
+        const int EnemyLayer = 9;
+
+        static readonly Dictionary<string, string> artPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+        static readonly Dictionary<string, Sprite[]> sheetCache = new Dictionary<string, Sprite[]>(StringComparer.Ordinal);
+
         [MenuItem("Epoch of War/Tutorial/Rebuild ferry from coast")]
         public static void Build()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Gate2_Thermopylae_Sandbox.unity");
+
+            Material lit = AssetDatabase.LoadAssetAtPath<Material>(LitMatPath);
+            Material unlit = AssetDatabase.LoadAssetAtPath<Material>(UnlitMatPath);
+            Material mirrorWater = AssetDatabase.LoadAssetAtPath<Material>(MirrorWaterMatPath);
+            if (lit == null || unlit == null || mirrorWater == null)
+                throw new InvalidOperationException("[Ferry] Missing required materials (Lit / Unlit / KingdomMirrorWater).");
+
+            artPaths.Clear();
+            sheetCache.Clear();
+            IndexArt();
+
+            var scene = EditorSceneManager.OpenScene(Source, OpenSceneMode.Single);
             var hero = Object.FindObjectOfType<HeroVitalsAndFervor>();
-            Object.DestroyImmediate(hero.GetComponent<CombatHudController>());
-            hero.transform.position = new Vector3(2,.08f,0);
             var camera = Object.FindObjectOfType<PixelSafeCameraRig>();
-            camera.minCameraPos = new Vector2(16,4);
-            camera.maxCameraPos = new Vector2(137,4);
-            camera.baseGroundCameraY = 4;
+            if (hero == null || camera == null)
+                throw new InvalidOperationException("[Ferry] Missing hero or camera rig in source scene.");
+
+            GameObject heroGo = hero.gameObject;
+            GameObject cameraGo = camera.gameObject;
+            Camera cameraComp = camera.GetComponent<Camera>();
+            GameObject directorGo = GameObject.Find("BattlefieldStageDirector");
+            if (directorGo == null) directorGo = new GameObject("BattlefieldStageDirector");
+            var stageDirector = directorGo.GetComponent<BattlefieldStageDirector>();
+            if (stageDirector == null) stageDirector = directorGo.AddComponent<BattlefieldStageDirector>();
+            Light2D globalLight = Object.FindObjectsOfType<Light2D>(true).FirstOrDefault(l => l.lightType == Light2D.LightType.Global);
+            GameObject canvasGo = scene.GetRootGameObjects().FirstOrDefault(r => r.name == "UI_HD_OverlayCanvas");
+
+            // Keep CombatHudController alive: wire its keybind strip off and remove the legacy telemetry badge.
+            var hud = heroGo.GetComponent<CombatHudController>();
+            if (hud != null)
+            {
+                var hudSo = new SerializedObject(hud);
+                var keybind = hudSo.FindProperty("keybindStrip");
+                if (keybind != null) keybind.objectReferenceValue = null;
+                hudSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+            foreach (var badge in heroGo.scene.GetRootGameObjects()
+                         .SelectMany(r => r.GetComponentsInChildren<Transform>(true))
+                         .Where(t => t.name == "Gate2Badge")
+                         .ToArray())
+                Object.DestroyImmediate(badge.gameObject);
+
+            var keepRoots = new HashSet<GameObject> { heroGo, cameraGo, directorGo };
+            if (canvasGo != null) keepRoots.Add(canvasGo);
+            if (globalLight != null) keepRoots.Add(globalLight.gameObject);
+            foreach (GameObject rootGo in scene.GetRootGameObjects())
+            {
+                if (!keepRoots.Contains(rootGo))
+                    Object.DestroyImmediate(rootGo);
+            }
+
+            foreach (var savepoint in Object.FindObjectsOfType<AresStatueSavepoint>(true))
+                Object.DestroyImmediate(savepoint.gameObject);
+            foreach (var collider in Object.FindObjectsOfType<Collider2D>(true))
+            {
+                if (collider != null && !collider.transform.IsChildOf(heroGo.transform))
+                    Object.DestroyImmediate(collider);
+            }
+
+            if (globalLight != null)
+            {
+                globalLight.gameObject.name = "GlobalLight2D_FerryDusk";
+                globalLight.lightType = Light2D.LightType.Global;
+                globalLight.color = new Color(1f, 0.84f, 0.68f, 1f);
+                globalLight.intensity = 0.95f;
+                EditorUtility.SetDirty(globalLight);
+            }
+
+            heroGo.transform.position = new Vector3(2f, 0.08f, 0f);
+
+            camera.minCameraPos = new Vector2(16f, 3.6f);
+            camera.maxCameraPos = new Vector2(137f, 3.6f);
+            camera.baseGroundCameraY = 3.6f;
+            camera.followTarget = heroGo.transform;
+            camera.transform.position = new Vector3(16f, 3.6f, camera.transform.position.z);
+            if (cameraComp != null)
+            {
+                cameraComp.rect = new Rect(0f, 0f, 1f, 1f);
+                EditorUtility.SetDirty(cameraComp);
+            }
+            EditorUtility.SetDirty(camera);
+
+            // ---------- Local art/placement helpers ----------
+            Sprite[] Sheet(string name)
+            {
+                if (sheetCache.TryGetValue(name, out Sprite[] cached)) return cached;
+                Sprite[] result = Array.Empty<Sprite>();
+                if (artPaths.TryGetValue(name, out string path))
+                {
+                    result = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
+                        .OrderBy(s => s.name, StringComparer.Ordinal).ToArray();
+                }
+                else
+                {
+                    Debug.LogWarning("[Ferry] Missing art: " + name);
+                }
+                sheetCache[name] = result;
+                return result;
+            }
+
+            Sprite First(string name) => Sheet(name).FirstOrDefault();
+
+            Transform Place(Transform parent, string name, float x = 0f, float y = 0f)
+            {
+                var go = new GameObject(name);
+                if (parent != null) go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(x, y, 0f);
+                go.transform.localScale = Vector3.one;
+                return go.transform;
+            }
+
+            SpriteRenderer AddRenderer(Transform target, Sprite sprite, Material material, string layer, int order, bool flipX = false)
+            {
+                var sr = target.gameObject.AddComponent<SpriteRenderer>();
+                sr.sprite = sprite;
+                sr.sharedMaterial = material;
+                sr.sortingLayerName = layer;
+                sr.sortingOrder = order;
+                sr.flipX = flipX;
+                return sr;
+            }
+
+            GameObject FlameLoop(Transform parent, string name, float x, float y, Sprite[] frames, Material material, string layer, int order)
+            {
+                Transform t = Place(parent, name, x, y);
+                var sr = AddRenderer(t, frames.Length > 0 ? frames[0] : null, material, layer, order);
+                var loop = t.gameObject.AddComponent<AnimatedSpriteLoop2D>();
+                loop.targetRenderer = sr;
+                loop.frames = frames.Length > 0 ? frames : Array.Empty<Sprite>();
+                loop.framesPerSecond = 14f;
+                return t.gameObject;
+            }
+
+            // ---------- Environment / V5 Parallax kit ----------
+            Transform environment = Place(null, "Environment_FerryHarbor");
+            Transform skyRoot = Place(environment, "Sky_FerryDusk");
+            Transform bg3Root = Place(environment, "BG3_Ferry_AegeanCliffs");
+            Transform bg2Root = Place(environment, "BG2_Ferry_HarborColonnade");
+            Place(environment, "KingdomMirrorWaterSurface_Aegean", 0f, -1.8f);
+            Place(environment, "AegeanMirrorWater", 0f, -1.8f);
+
+            Sprite skySprite = First("BG_Sky_FerryDusk");
+            Sprite bg3Sprite = First("BG3_Ferry_AegeanCliffs");
+            Sprite bg2Sprite = First("BG2_Ferry_HarborColonnade");
+            if (skySprite == null || bg3Sprite == null || bg2Sprite == null)
+                throw new InvalidOperationException("[Ferry] Missing V5 Ferry background parallax sprites.");
+
+            float skyWidth = skySprite.bounds.size.x;
+            float skyHeight = skySprite.bounds.size.y;
+            float skyCenterY = -3f + skyHeight * 0.5f;
+            int skyIndex = 0;
+            for (float cx = -40f; cx <= 200.5f; cx += skyWidth)
+                AddRenderer(Place(skyRoot, "SkyTile_" + (skyIndex++), cx, skyCenterY), skySprite, unlit, "Sky", -20);
+
+            float bg3Width = bg3Sprite.bounds.size.x;
+            int bg3Index = 0;
+            for (float cx = -40f; cx <= 200.5f; cx += bg3Width)
+                AddRenderer(Place(bg3Root, "BG3Tile_" + (bg3Index++), cx, -2.6f), bg3Sprite, lit, "BG3", 0);
+
+            float bg2Width = bg2Sprite.bounds.size.x;
+            int bg2Index = 0;
+            for (float cx = -40f; cx <= 200.5f; cx += bg2Width)
+                AddRenderer(Place(bg2Root, "BG2Tile_" + (bg2Index++), cx, -2.5f), bg2Sprite, lit, "BG2", 0);
+
+            // Dark unlit deep-harbor horizon shadow backing behind dock gaps so no bright peach sky sliver leaks above the waterline
+            Sprite quayShadowTile = First("TILE_Ferry_StoneQuay");
+            if (quayShadowTile != null)
+            {
+                Transform horizonBack = Place(environment, "HarborWaterlineShadow", 76f, 0.25f);
+                var hsr = AddRenderer(horizonBack, quayShadowTile, unlit, "BG2", 5);
+                hsr.drawMode = SpriteDrawMode.Tiled;
+                hsr.size = new Vector2(260f, 2.8f);
+                hsr.color = new Color(0.11f, 0.08f, 0.14f, 1f);
+                horizonBack.localScale = Vector3.one;
+            }
+
+            // ---------- Ferry route root ----------
             var root = new GameObject("Ferry • training route").AddComponent<FerryDirector>();
             root.hero = hero;
-            var paths = AssetDatabase.GetAllAssetPaths().Where(p=>p.StartsWith("Assets/Art/")).ToArray();
-            Sprite Art(string id)
-            {
-                var obj = GameObject.Find(id);
-                if (obj)
-                {
-                    var sr = obj.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r=>r.sprite);
-                    if (sr) return sr.sprite;
-                }
-                return AssetDatabase.LoadAssetAtPath<Sprite>(paths.First(p=>Path.GetFileName(p)==id+".png"));
-            }
-            var deck = Art("TILE_Horn_WharfDeck");
-            var banner = Art("BG1_Roman_Banner");
-            var rope = Art("PROP_ConstV2_WhiteRope_Intact");
-            var guard = Art("E1_Phalanx_02");
-            var shield = Art("E1_TowerShield_01");
-            var archer = Art("E1_FireArcher_01");
-            var chest = Art("LM_Horn_CargoCrates");
-            var quiver = Art("PROP_ArrowQuiver_Full");
-            var shrine = Art("ShrineAres_StartGate");
-            var brazier = Art("PROP_Brazier_Bowl");
-            var pot = Art("LM_Orleans_PitchCauldron");
-            foreach (string n in new[]{"Play_LevelGrid","Enemies_Era1_Thermopylae","KillZone_AegeanAbyss",
-                "ArrowQuivers","PlayBack_ArchitectureAndShrines","BattlefieldStageDirector"})
-            {
-                var obj = GameObject.Find(n);
-                if (obj) Object.DestroyImmediate(obj);
-            }
-            foreach (var c in Object.FindObjectsOfType<Collider2D>(true))
-                if (!c.transform.IsChildOf(hero.transform)) Object.DestroyImmediate(c);
-            foreach (var a in Object.FindObjectsOfType<AresStatueSavepoint>(true)) Object.DestroyImmediate(a.gameObject);
+            Transform world = Place(root.transform, "FerryWorld");
 
-            GameObject Node(string n, float x, float y)
+            // ---------- Terrain ----------
+            Transform terrain = Place(world, "HarborTerrain");
+            Sprite quaySprite = First("TILE_Ferry_StoneQuay");
+            Sprite pierSprite = First("TILE_Ferry_TimberPier");
+            Sprite pilingSprite = First("PROP_Ferry_PierPiling");
+            Sprite bridgeSprite = First("PROP_Ferry_Drawbridge_Leaf");
+            if (quaySprite == null || pierSprite == null || pilingSprite == null || bridgeSprite == null)
+                throw new InvalidOperationException("[Ferry] Missing V5 Ferry terrain sprites.");
+
+            void Quay(string name, float left, float right, float topY)
             {
-                var o = new GameObject(n);
-                o.transform.SetParent(root.transform);
-                o.transform.position = new Vector3(x,y,0);
-                return o;
+                float width = right - left;
+                Transform strip = Place(terrain, name, (left + right) * 0.5f, topY);
+                strip.gameObject.layer = GroundLayer;
+                var col = strip.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(width, 3f);
+                col.offset = new Vector2(0f, -1.5f);
+                SpriteRenderer sr = AddRenderer(strip, quaySprite, lit, "Play", 0);
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.size = new Vector2(width, quaySprite.bounds.size.y);
+                strip.localScale = Vector3.one;
             }
-            void Paint(GameObject o, Sprite art, float w, float h, int order)
+
+            // Tiled vertical pilings stop flush at y=0 (stone quay top) with localScale=Vector3.one and zero protrusion below docks or waterline
+            void Piling(float x, float pierTopY)
             {
-                var child = new GameObject("Art");
-                child.transform.SetParent(o.transform,false);
-                var sr = child.AddComponent<SpriteRenderer>();
-                sr.sprite = art;
-                sr.sortingLayerName = "Play";
-                sr.sortingOrder = order;
-                child.transform.localScale = new Vector3(w/art.bounds.size.x,h/art.bounds.size.y,1);
-                child.transform.localPosition = -Vector3.Scale(art.bounds.center,child.transform.localScale);
+                float h = Mathf.Max(0.75f, pierTopY - 0.15f);
+                Transform piling = Place(terrain, "PROP_Ferry_PierPiling", x, 0f);
+                var sr = AddRenderer(piling, pilingSprite, lit, "PlayBack", -2);
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.size = new Vector2(pilingSprite.bounds.size.x, h);
+                piling.localScale = Vector3.one;
             }
-            GameObject Deck(float start,float end,float y=0,bool thin=false)
+
+            void GallowsPost(float x, float topY)
             {
-                var o = Node("Wharf "+start,(start+end)/2,y-.3f);
-                o.layer = thin ? 11 : 10;
-                var c = o.AddComponent<BoxCollider2D>();
-                c.size = new Vector2(end-start,.6f);
-                if (thin) { c.usedByEffector=true; o.AddComponent<PlatformEffector2D>(); }
-                for(float x=start;x<end;x+=4)
+                float h = Mathf.Max(1.0f, topY);
+                Transform post = Place(terrain, "PROP_Ferry_GallowsPost", x, 0f);
+                var sr = AddRenderer(post, pilingSprite, lit, "PlayBack", -3);
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.size = new Vector2(pilingSprite.bounds.size.x, h);
+                post.localScale = Vector3.one;
+            }
+
+            void Pier(string name, float left, float right, float topY)
+            {
+                float width = right - left;
+                Transform strip = Place(terrain, name, (left + right) * 0.5f, topY);
+                strip.gameObject.layer = DeckLayer;
+                var col = strip.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(width, 0.22f);
+                col.offset = new Vector2(0f, -0.11f);
+                col.usedByEffector = true;
+                var effector = strip.gameObject.AddComponent<PlatformEffector2D>();
+                effector.useOneWay = true;
+                effector.useOneWayGrouping = true;
+                effector.surfaceArc = 120f;
+                effector.useSideFriction = false;
+                effector.useSideBounce = false;
+                SpriteRenderer sr = AddRenderer(strip, pierSprite, lit, "Play", 1);
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.size = new Vector2(width, pierSprite.bounds.size.y);
+                strip.localScale = Vector3.one;
+
+                int count = Mathf.Max(2, Mathf.RoundToInt(width / 2.2f) + 1);
+                for (int i = 0; i < count; i++)
                 {
-                    float w=Mathf.Min(4,end-x);
-                    Paint(o,deck,w,.65f,1);
-                    var tile=o.transform.GetChild(o.transform.childCount-1);
-                    tile.localPosition+=Vector3.right*(x+w/2-o.transform.position.x);
-                    if (!thin && y==0)
-                    {
-                        Paint(o,deck,.55f,6,-3);
-                        var post=o.transform.GetChild(o.transform.childCount-1);
-                        post.localPosition+=new Vector3(x+.3f-o.transform.position.x,-3.2f,0);
-                    }
+                    float t = count <= 1 ? 0.5f : (float)i / (count - 1);
+                    Piling(Mathf.Lerp(left + 0.6f, right - 0.6f, t), topY);
                 }
-                return o;
             }
-            Deck(-4,9); Deck(10,64); Deck(71,138); Deck(145,156);
-            Deck(5.5f,8.5f,1.25f,true); Deck(10.5f,14,2.7f,true); Deck(14,20,2.7f,true);
-            Deck(39,43,2,true); Deck(125,129,2,true);
-            root.west = Deck(64,71); root.east = Deck(138,145);
-            root.west.SetActive(false); root.east.SetActive(false);
-            foreach (int x in new[]{2,21,46,72,94,112,146}) Paint(Node("Standard",x,2),banner,1.8f,4,-6);
-            foreach (int x in new[]{48,62,130}) Paint(Node("Arrows",x,.8f),quiver,1.4f,1.6f,-1);
-            Paint(Node("Sanctuary",60,2),shrine,3,4,-4);
-            Paint(Node("Supply",96,1),chest,3,2,-4);
-            Paint(Node("Signal",149,1),brazier,3,2,-2);
-            var fire=GameObject.Find("ProwBrazierFire_16f");
-            GameObject Flame(float x,float y)
+
+            Quay("Quay_WestApproach", -4f, 9f, 0f);
+            Quay("Quay_InnerHarbor", 10f, 64f, 0f);
+            Quay("Quay_EastApproach", 71f, 138f, 0f);
+            Quay("Quay_BeaconReach", 145f, 156f, 0f);
+
+            Pier("Pier_LowDeck", 5.5f, 8.5f, 1.25f);
+            Pier("Pier_HighDeck_West", 10.5f, 14f, 2.7f);
+            Pier("Pier_HighDeck_East", 14f, 20f, 2.7f);
+            Pier("Pier_MidScaffold", 39f, 43f, 2f);
+            Pier("Pier_BeaconScaffold", 125f, 129f, 2f);
+
+            GameObject Bridge(string name, float centerX, float centerY)
             {
-                var flame=Object.Instantiate(fire,new Vector3(x,y,0),Quaternion.identity,root.transform);
-                var sr=flame.GetComponent<SpriteRenderer>();
-                sr.sortingLayerName="Play";sr.sortingOrder=8;
-                flame.SetActive(false);
-                return flame;
+                Transform t = Place(terrain, name, centerX, centerY);
+                t.gameObject.layer = GroundLayer;
+                var col = t.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(7f, 0.6f);
+                col.offset = Vector2.zero;
+                col.enabled = true;
+                Transform art = Place(t, "PROP_Ferry_Drawbridge_Leaf", centerX, centerY);
+                art.localPosition = new Vector3(0f, -1.2f, 0f);
+                art.localScale = Vector3.one;
+                AddRenderer(art, bridgeSprite, lit, "Play", 2);
+                return t.gameObject;
             }
-            root.beaconFire=Flame(149,1.9f);
-            root.statueFire=Flame(60,3.8f);
-            root.messenger=Node("Courier",4,1.3f).transform;
-            Paint(root.messenger.gameObject,guard,3,2.6f,-1);
-            void Target(int id,float x,float y,Sprite sprite,float w=2,float h=2)
+
+            root.west = Bridge("Drawbridge_West", 67.5f, -0.3f);
+            root.east = Bridge("Drawbridge_East", 141.5f, -0.3f);
+            root.west.SetActive(false);
+            root.east.SetActive(false);
+
+            // ---------- Harbor standards & quivers ----------
+            Sprite standardSprite = First("PROP_Ferry_HarborStandard");
+            if (standardSprite != null)
             {
-                var o=Node("Objective "+id,x,y);
-                o.layer=LayerMask.NameToLayer("Enemy");
-                var c=o.AddComponent<BoxCollider2D>();
-                c.size=new Vector2(Mathf.Min(w,1.6f),h);
-                var t=o.AddComponent<FerryTarget>();
-                t.id=id; t.owner=root;
-                Paint(o,sprite,w,h,3);
+                foreach (float sx in new[] { 2f, 21f, 46f, 72f, 94f, 112f, 146f })
+                    AddRenderer(Place(world, "HarborStandard", sx, 0f), standardSprite, lit, "PlayBack", -6);
             }
-            Target(5,25,1,chest); Target(6,29,3.3f,chest);
-            Target(7,34,1.4f,guard,3,2.8f); Target(8,39,1,chest); Target(9,43,1.4f,shield,3,2.8f);
-            Target(11,52,1.3f,chest,2,2.6f); Target(13,56,4,pot,2,2);
-            Target(16,70,2.1f,rope,1.1f,4.2f); Target(18,77,1,chest);
-            Target(19,89,1.5f,guard,3,3); Target(24,122,1.4f,shield,3,2.8f);
-            Target(25,127,3.4f,archer,3,2.8f); Target(26,135,1.7f,guard,4,3.4f);
-            Target(27,144,2.1f,rope,1.1f,4.2f); Target(28,123,5,pot);
-            Target(30,105,1,chest); Target(31,109,1,chest);
-            if (!EditorSceneManager.SaveScene(scene,PathName)) throw new IOException(PathName);
-            if (!EditorBuildSettings.scenes.Any(s=>s.path==PathName))
-                EditorBuildSettings.scenes=EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(PathName,true)).ToArray();
+            else Debug.LogWarning("[Ferry] Missing PROP_Ferry_HarborStandard.");
+
+            Sprite quiverSprite = First("PROP_ArrowQuiver_Full");
+            if (quiverSprite != null)
+            {
+                int qi = 1;
+                foreach (float qx in new[] { 48f, 62f, 130f })
+                    AddRenderer(Place(world, "ArrowQuiver_" + (qi++), qx, 0f), quiverSprite, lit, "Play", 6);
+            }
+            else Debug.LogWarning("[Ferry] Missing PROP_ArrowQuiver_Full.");
+
+            // ---------- Sanctuary (x = 60) ----------
+            Sprite statueSprite = First("PROP_Statue_Ares");
+            Sprite brazierSprite = First("PROP_Brazier_Bowl");
+            Sprite[] brazierFireFrames = Sheet("VFX_BrazierFire_16f_Sheet");
+            if (statueSprite != null)
+                AddRenderer(Place(world, "ShrineAres_StartGate", 60f, 2.75f), statueSprite, lit, "PlayBack", -4);
+            if (brazierSprite != null)
+                AddRenderer(Place(world, "SanctuaryBrazier", 62.25f, 0.84f), brazierSprite, lit, "PlayBack", -3);
+            GameObject sanctuaryFlame = FlameLoop(world, "SanctuaryFlame", 62.25f, 1.75f, brazierFireFrames, unlit, "Play", 4);
+            sanctuaryFlame.SetActive(false);
+            root.statueFire = sanctuaryFlame;
+
+            // ---------- Supply camp (x = 96 / 102) ----------
+            Sprite supplySprite = First("PROP_Ferry_SupplyRack");
+            Sprite tableSprite = First("PROP_Ferry_CampaignTable");
+            if (supplySprite != null)
+                AddRenderer(Place(world, "SupplyRack", 96f, 0f), supplySprite, lit, "PlayBack", -3);
+            if (tableSprite != null)
+                AddRenderer(Place(world, "CampaignTable", 102f, 0f), tableSprite, lit, "PlayBack", -3);
+
+            // ---------- Far beacon (x = 149) ----------
+            Sprite beaconOff = First("PROP_Ferry_BeaconTower_Off");
+            Sprite[] beaconLitFrames = Sheet("PROP_Ferry_BeaconTower_Lit_12f_Sheet");
+            if (beaconOff == null)
+                throw new InvalidOperationException("[Ferry] Missing PROP_Ferry_BeaconTower_Off sprite.");
+            Transform beacon = Place(world, "BeaconTower", 149f, 0f);
+            SpriteRenderer beaconSr = AddRenderer(beacon, beaconOff, lit, "PlayBack", -2);
+            root.beaconRenderer = beaconSr;
+            root.beaconOffSprite = beaconOff;
+            root.beaconLitFrames = beaconLitFrames;
+            GameObject beaconFlame = FlameLoop(world, "BeaconFlame", 149f, 3.95f, brazierFireFrames, unlit, "Play", 4);
+            beaconFlame.SetActive(false);
+            root.beaconFire = beaconFlame;
+
+            // ---------- Animated herald courier (x = 4, y = 0) ----------
+            Sprite[] courierIdle = Sheet("PROP_Ferry_Courier_Idle_12f_Sheet");
+            Sprite[] courierRun = Sheet("PROP_Ferry_Courier_Run_12f_Sheet");
+            if (courierIdle.Length == 0 || courierRun.Length == 0)
+                throw new InvalidOperationException("[Ferry] Missing courier animation sheets.");
+            Transform courier = Place(world, "Courier", 4f, 0f);
+            Transform courierArt = Place(courier, "CourierArt", 4f, 0f);
+            courierArt.localPosition = new Vector3(0f, 0.375f, 0f);
+            AddRenderer(courierArt, courierIdle[0], lit, "Play", 7);
+            root.messenger = courier;
+            root.courierIdleFrames = courierIdle;
+            root.courierRunFrames = courierRun;
+
+            // ---------- Training props, mechanisms & real animated Era 1 enemies ----------
+            Transform targetsRoot = Place(world, "FerryTargets");
+            Sprite dummyIdle = First("PROP_Ferry_TrainingDummy_Idle");
+            Sprite[] dummyHit = Sheet("PROP_Ferry_TrainingDummy_Hit_8f_Sheet");
+            Sprite hangingTarget = First("PROP_Ferry_HangingTarget");
+            Sprite hangingCauldron = First("PROP_Ferry_HangingCauldron");
+            Sprite ropeIntact = First("PROP_Ferry_RopePost_Intact");
+            Sprite ropeCut = First("PROP_Ferry_RopePost_Cut");
+            Sprite[] arrowFrames = Sheet("VFX_HostileFireArrow_8f_Sheet");
+            if (dummyIdle == null || dummyHit.Length == 0 || hangingTarget == null || hangingCauldron == null ||
+                ropeIntact == null || ropeCut == null)
+                throw new InvalidOperationException("[Ferry] Missing V5 Ferry prop sprites.");
+
+            FerryTarget Dummy(int id, float x, float y, Sprite idle, Sprite[] hit, float colW, float colH,
+                float colOffsetY, float artLocalY, string label)
+            {
+                Transform node = Place(targetsRoot, "Target_" + id + "_" + label, x, y);
+                node.gameObject.layer = EnemyLayer;
+                var col = node.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(colW, colH);
+                col.offset = new Vector2(0f, colOffsetY);
+                var target = node.gameObject.AddComponent<FerryTarget>();
+                target.id = id;
+                target.owner = root;
+                target.idleFrames = idle != null ? new[] { idle } : Array.Empty<Sprite>();
+                target.hitFrames = hit ?? Array.Empty<Sprite>();
+                target.barMaterial = unlit;
+                Transform art = Place(node, "Art", x, y);
+                art.localPosition = new Vector3(0f, artLocalY, 0f);
+                AddRenderer(art, idle, lit, "Play", 5);
+                return target;
+            }
+
+            FerryTarget RopePost(int id, float x)
+            {
+                Transform node = Place(targetsRoot, "Target_" + id + "_RopePost", x, 0f);
+                node.gameObject.layer = EnemyLayer;
+                var col = node.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(1.2f, 2.4f);
+                col.offset = new Vector2(0f, 1.2f);
+                var target = node.gameObject.AddComponent<FerryTarget>();
+                target.id = id;
+                target.owner = root;
+                target.idleFrames = new[] { ropeIntact };
+                target.cutSprite = ropeCut;
+                target.barMaterial = unlit;
+                Transform art = Place(node, "Art", x, 0f);
+                art.localPosition = Vector3.zero;
+                AddRenderer(art, ropeIntact, lit, "Play", 5);
+                return target;
+            }
+
+            FerryTarget Enemy(int id, string prefix, float x, float groundY, float colW, float colH, string label, bool archer = false)
+            {
+                Sprite[] idle = Sheet(prefix + "_Idle_12f_Sheet");
+                Sprite[] attack = Sheet(prefix + "_Attack_12f_Sheet");
+                Sprite[] hurt = Sheet(prefix + "_Hurt_12f_Sheet");
+                Sprite[] death = Sheet(prefix + "_Death_12f_Sheet");
+                if (idle.Length == 0)
+                    throw new InvalidOperationException("[Ferry] Missing enemy sheet for " + prefix);
+                Transform node = Place(targetsRoot, "Target_" + id + "_" + label, x, groundY);
+                node.gameObject.layer = EnemyLayer;
+                var col = node.gameObject.AddComponent<BoxCollider2D>();
+                col.size = new Vector2(colW, colH);
+                col.offset = new Vector2(0f, colH * 0.5f);
+                var target = node.gameObject.AddComponent<FerryTarget>();
+                target.id = id;
+                target.owner = root;
+                target.idleFrames = idle;
+                target.attackFrames = attack;
+                target.hitFrames = hurt;
+                target.deathFrames = death;
+                if (archer)
+                {
+                    target.arrowFrames = arrowFrames;
+                    target.arrowMaterial = unlit;
+                }
+                target.barMaterial = unlit;
+                Transform art = Place(node, "Art", x, groundY);
+                art.localPosition = Vector3.zero;
+                AddRenderer(art, idle[0], lit, "Play", 8);
+                return target;
+            }
+
+            // Straw training dummies (id 5, 6, 8, 11, 18, 30, 31)
+            Dummy(5, 25f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(8, 39f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(11, 52f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(18, 77f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(30, 105f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(31, 109f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
+            Dummy(6, 29f, 3.3f, hangingTarget, dummyHit, 1.6f, 2.2f, 0f, -1.5f, "HangingTarget");
+            GallowsPost(29f, 4.3f);
+            // Hanging cauldrons (grounded on timber gallows posts so they never float in empty air)
+            Dummy(13, 56f, 4f, hangingCauldron, null, 1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
+            GallowsPost(56f, 5.1f);
+            Dummy(28, 123f, 5f, hangingCauldron, null, 1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
+            GallowsPost(123f, 6.0f);
+            // Rope posts grounded solidly on stone dock edges (never floating over water gaps)
+            RopePost(16, 71.5f);
+            RopePost(27, 145.6f);
+            // Real animated Era 1 soldiers
+            Enemy(7, "ENM_E1_Sel_Spear", 34f, 0f, 1.4f, 2.7f, "PhalanxSpearman");
+            Enemy(9, "ENM_E1_Sel_Shield", 43f, 0f, 1.4f, 3.0f, "TowerShield");
+            Enemy(19, "ENM_E1_Sel_Spear", 89f, 0f, 1.4f, 2.7f, "PhalanxSpearman");
+            Enemy(24, "ENM_E1_Sel_Shield", 122f, 0f, 1.4f, 3.0f, "TowerShield");
+            Enemy(25, "ENM_E1_Sel_Archer", 127f, 2f, 1.2f, 2.6f, "FireArcher", true);
+            Enemy(26, "ENM_E1_Sel_Spear", 135f, 0f, 1.5f, 2.9f, "ElitePhalanxSpearman");
+
+            // ---------- Warm Aegean sunset URP 2D Lights ----------
+            var fires = new List<Light2D>();
+            Light2D PointLight(string name, float x, float y, Color color, float intensity, float outer, float inner = 0.85f)
+            {
+                Transform t = Place(world, name, x, y);
+                var light = t.gameObject.AddComponent<Light2D>();
+                light.lightType = Light2D.LightType.Point;
+                light.color = color;
+                light.intensity = intensity;
+                light.falloffIntensity = 0.56f;
+                light.pointLightInnerRadius = inner;
+                light.pointLightOuterRadius = outer;
+                ConfigureLightLayers(light);
+                fires.Add(light);
+                return light;
+            }
+
+            PointLight("SanctuaryPointLight", 60f, 2.2f, new Color(1f, 0.62f, 0.28f, 1f), 2.8f, 7.8f);
+            PointLight("SupplyCampPointLight", 96f, 1.8f, new Color(1f, 0.60f, 0.26f, 1f), 2.4f, 6.8f);
+            PointLight("BeaconTowerPointLight", 149f, 3.4f, new Color(1f, 0.58f, 0.24f, 1f), 3.4f, 10f);
+
+            Transform sunRim = Place(environment, "SunRimLight2D_AegeanSunset", 40f, 4f);
+            var sunRimLight = sunRim.gameObject.AddComponent<Light2D>();
+            sunRimLight.lightType = Light2D.LightType.Freeform;
+            sunRimLight.color = new Color(1f, 0.72f, 0.40f, 1f);
+            sunRimLight.intensity = 0.58f;
+            sunRimLight.falloffIntensity = 0.68f;
+            sunRimLight.shapeLightFalloffSize = 2.5f;
+            sunRimLight.SetShapePath(new[]
+            {
+                new Vector3(-90f, -14f, 0f), new Vector3(180f, -14f, 0f),
+                new Vector3(180f, 16f, 0f), new Vector3(-90f, 16f, 0f)
+            });
+            ConfigureLightLayers(sunRimLight);
+
+            // ---------- Stage director: parallax, Aegean mirror water line, flickering lights ----------
+            stageDirector.trackedCamera = cameraComp;
+            stageDirector.waterLineWorldY = -1.8f;
+            stageDirector.waterReflectionEnabled = true;
+            stageDirector.pixelsPerUnit = 16;
+            stageDirector.autoFireSalvos = false;
+            stageDirector.warShips = Array.Empty<BuoyantWarShip>();
+            stageDirector.godRayShafts = Array.Empty<SpriteRenderer>();
+            stageDirector.enableCatapultSalvos = false;
+            stageDirector.catapultAnchors = Array.Empty<Transform>();
+            stageDirector.catapultBoulderFrames = Array.Empty<Sprite>();
+            stageDirector.catapultFireFrames = Array.Empty<Sprite>();
+            stageDirector.flickeringBraziers = fires.ToArray();
+            stageDirector.parallaxLayers = new[]
+            {
+                Parallax("Sky", skyRoot, 0f, 0f),
+                Parallax("BG3", bg3Root, 0.16f, 0.86f),
+                Parallax("BG2", bg2Root, 0.36f, 0.96f)
+            };
+            EditorUtility.SetDirty(stageDirector);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene, PathName))
+                throw new IOException(PathName);
+
+            var scenes = EditorBuildSettings.scenes.ToList();
+            int existing = scenes.FindIndex(s => s.path == PathName);
+            if (existing < 0) scenes.Add(new EditorBuildSettingsScene(PathName, true));
+            else scenes[existing] = new EditorBuildSettingsScene(PathName, true);
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
             Debug.Log("FERRY SCENE READY");
+        }
+
+        static void IndexArt()
+        {
+            string[] folders =
+            {
+                StageFerry, EnemyArt, ThermopylaeArt, VfxArt, PropsAnim, "Assets/Art/Era1/StageGate2"
+            };
+            foreach (string folder in folders)
+            {
+                if (!AssetDatabase.IsValidFolder(folder)) continue;
+                foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (path.EndsWith("_NormalMap.png", StringComparison.OrdinalIgnoreCase)) continue;
+                    string name = Path.GetFileNameWithoutExtension(path);
+                    artPaths[name] = path;
+                }
+            }
+        }
+
+        static BattlefieldStageDirector.ParallaxLayerBinding Parallax(string label, Transform layerRoot, float x, float y)
+        {
+            return new BattlefieldStageDirector.ParallaxLayerBinding
+            {
+                label = label,
+                layerRoot = layerRoot,
+                initialPos = layerRoot.position,
+                captured = true,
+                parallaxFactorX = x,
+                parallaxFactorY = y
+            };
+        }
+
+        static void ConfigureLightLayers(Light2D light)
+        {
+            var settings = new SerializedObject(light);
+            SerializedProperty layers = settings.FindProperty("m_ApplyToSortingLayers");
+            if (layers != null)
+            {
+                string[] names = { "PlayBack", "Play", "PlayFront" };
+                layers.arraySize = names.Length;
+                for (int i = 0; i < names.Length; i++)
+                    layers.GetArrayElementAtIndex(i).intValue = SortingLayer.NameToID(names[i]);
+            }
+            SerializedProperty useNormalMap = settings.FindProperty("m_UseNormalMap");
+            if (useNormalMap != null) useNormalMap.boolValue = true;
+            SerializedProperty nmQuality = settings.FindProperty("m_NormalMapQuality");
+            if (nmQuality != null) nmQuality.intValue = 1; // Accurate
+            SerializedProperty nmDistance = settings.FindProperty("m_NormalMapDistance");
+            if (nmDistance != null) nmDistance.floatValue = 2.2f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }
