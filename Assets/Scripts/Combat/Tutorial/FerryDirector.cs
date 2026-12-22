@@ -488,7 +488,19 @@ namespace EpochOfWar.Combat
             float cap=Limit[Step];
             if (Step==22) cap=!Guards?131:!east.activeSelf || bridgeDelay>0?138:152;
             float min=drilling?100:Step==22?112:Step>=18?72:Step>=11?46:0;
-            if (X<min || X>cap) Place(Mathf.Clamp(X,min,cap),hero.transform.position.y);
+            if (X<min || X>cap)
+            {
+                float clampedX=Mathf.Clamp(X,min,cap);
+                Vector2 v=move.Body.velocity;
+                if ((X<min && v.x<0f) || (X>cap && v.x>0f)) v.x=0f;
+                move.Body.velocity=v;
+                Vector2 bp=move.Body.position;
+                bp.x=clampedX;
+                move.Body.position=bp;
+                Vector3 tp=hero.transform.position;
+                tp.x=clampedX;
+                hero.transform.position=tp;
+            }
         }
     }
 }

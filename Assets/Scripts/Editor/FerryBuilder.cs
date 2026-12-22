@@ -204,11 +204,11 @@ namespace EpochOfWar.Editor
             Sprite quayShadowTile = First("TILE_Ferry_StoneQuay");
             if (quayShadowTile != null)
             {
-                Transform horizonBack = Place(environment, "HarborWaterlineShadow", 76f, 0.25f);
+                Transform horizonBack = Place(environment, "HarborWaterlineShadow", 76f, 0.2f);
                 var hsr = AddRenderer(horizonBack, quayShadowTile, unlit, "BG2", 5);
                 hsr.drawMode = SpriteDrawMode.Tiled;
-                hsr.size = new Vector2(260f, 2.8f);
-                hsr.color = new Color(0.11f, 0.08f, 0.14f, 1f);
+                hsr.size = new Vector2(260f, 3.6f);
+                hsr.color = new Color(0.09f, 0.07f, 0.12f, 1f);
                 horizonBack.localScale = Vector3.one;
             }
 
