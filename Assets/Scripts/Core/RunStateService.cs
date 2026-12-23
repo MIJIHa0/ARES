@@ -479,6 +479,11 @@ namespace EpochOfWar.Core
 
         private static RunStateService activeInstance;
         private readonly string filePath;
+        private readonly bool customSave;
+        private readonly string checkpointPath;
+        internal string CheckpointPath => FieldActive && Guid.TryParseExact(State.fieldInstance, "N", out _)
+            ? Path.Combine(Path.GetDirectoryName(filePath), "field_" + State.fieldInstance + ".json")
+            : checkpointPath;
         private readonly GameDataLoader data;
 
         public RunStateData State { get; private set; }
@@ -492,6 +497,10 @@ namespace EpochOfWar.Core
             data = dataLoader ?? GameDataLoader.LoadAll();
             filePath = Path.GetFullPath(savePath ??
                 Path.Combine(Application.persistentDataPath, GameDataLoader.UsesPreviewSave ? "epoch_of_war_preview_run.json" : "epoch_of_war_run.json"));
+            // Training and isolated test runs must never clear the player's checkpoints.
+            customSave = savePath != null;
+            checkpointPath = customSave ? filePath + ".checkpoint.json" :
+                CheckpointSaveService.DefaultPath(GameDataLoader.UsesPreviewSave);
         }
 
         public static RunStateService EnsureActive(GameDataLoader dataLoader = null, string savePath = null)
@@ -519,6 +528,7 @@ namespace EpochOfWar.Core
 
         public RunStateData StartNewCampaign(int? seedOverride = null)
         {
+            string previous = CheckpointPath;
             int seed = seedOverride ?? Environment.TickCount;
             State = new RunStateData
             {
@@ -548,6 +558,11 @@ namespace EpochOfWar.Core
                 State.nodes = WorldMapTrackGenerator.GenerateEraTrack(era, data.Eras.campaignRules, State.preferredNodeType, seed);
 
             Save();
+            CheckpointSaveService.Clear(previous);
+            if (previous != checkpointPath)
+                CheckpointSaveService.Clear(checkpointPath);
+            if (!customSave)
+                CheckpointSaveService.Clear(CheckpointSaveService.DefaultPath(!GameDataLoader.UsesPreviewSave));
             return State;
         }
 
@@ -750,9 +765,13 @@ namespace EpochOfWar.Core
         {
             if (State == null)
                 StartNewCampaign();
-            State.pendingBattleStageId = stageId ?? "Era1_Thermopylae";
-            if (State.fieldScene != State.pendingBattleStageId || string.IsNullOrEmpty(State.fieldInstance) ||
-                State.settledInstance == State.fieldInstance)
+            stageId ??= "Era1_Thermopylae";
+            string previous = CheckpointPath;
+            bool resume = State.pendingBattleSuspended && State.pendingBattleStageId == stageId &&
+                State.pendingBattleNodeIndex == nodeIndex && State.fieldScene == stageId &&
+                !string.IsNullOrEmpty(State.fieldInstance) && State.settledInstance != State.fieldInstance;
+            State.pendingBattleStageId = stageId;
+            if (!resume)
                 InitializeField(State);
             State.pendingBattleNodeIndex = nodeIndex;
             State.pendingBattleIsBoss = isBoss;
@@ -760,6 +779,12 @@ namespace EpochOfWar.Core
             State.pendingBattleBonusGold = Mathf.Max(0, bonusGold);
             SnapshotActiveItemCharges();
             Save();
+            if (!resume)
+            {
+                CheckpointSaveService.Clear(previous);
+                if (previous != CheckpointPath)
+                    CheckpointSaveService.Clear(CheckpointPath);
+            }
         }
 
         public void SetPendingBattleSuspended(bool suspended)
@@ -830,6 +855,7 @@ namespace EpochOfWar.Core
                 if (index >= 0) State.clearedMask |= 1 << index;
                 if (isBoss || State.pendingBattleIsBoss) State.finalPending = false;
             }
+            string completedCheckpoint = CheckpointPath;
             int total = Mathf.Max(0, spoilsGold) + Mathf.Max(0, State.pendingBattleBonusGold);
             State.gold += total;
             State.pendingBattleBonusGold = 0;
@@ -857,6 +883,7 @@ namespace EpochOfWar.Core
             State.pendingBattleSuspended = false;
             RefillAllActiveItemsToMax();
             Save();
+            CheckpointSaveService.Clear(completedCheckpoint);
             return total;
         }
 

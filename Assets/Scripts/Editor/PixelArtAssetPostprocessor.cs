@@ -813,10 +813,11 @@ namespace EpochOfWar.Editor
             string fileName = Path.GetFileName(path);
             string normalizedPath = path.Replace('\\', '/');
             if (fileName.StartsWith("CHAR_Hero_E4_") &&
-                (fileName.EndsWith("_12f_Sheet.png") || fileName == "CHAR_Hero_E4_Saber_Combo24_Sheet.png"))
+                (fileName.EndsWith("_12f_Sheet.png") || fileName.EndsWith("_Combo24_Sheet.png") || fileName.EndsWith("_Combo30_Sheet.png")))
             {
                 (cols, rows, cellW, cellH) = fileName.EndsWith("_12f_Sheet.png")
-                    ? (4, 3, 200, 120) : (6, 4, 248, 136);
+                    ? (4, 3, 200, 120)
+                    : (fileName.EndsWith("_Combo30_Sheet.png") ? (6, 5, 248, 136) : (6, 4, 248, 136));
                 pivotNorm = new Vector2(72f / cellW, 8f / cellH);
                 pixelsPerUnit = 32f;
                 return true;
@@ -838,6 +839,7 @@ namespace EpochOfWar.Editor
                 "PROP_Ferry_BeaconTower_Lit_12f_Sheet.png" => (64, 96, .5f, 0f),
                 "PROP_Ferry_HangingTarget_Hit_8f_Sheet.png" => (40, 48, .5f, 0f),
                 "PROP_Ferry_HangingCauldron_Drop_12f_Sheet.png" => (64, 64, .5f, 0f),
+                "PROP_Ferry_Flag_Raise_12f_Sheet.png" => (32, 72, .5f, 0f),
                 "VFX_Ferry_RopeSnap_8f_Sheet.png" => (48, 48, .5f, .5f),
                 "VFX_E4_CongreveRocket_8f_Sheet.png" => (64, 32, .5f, .5f),
                 "VFX_E4_SniperGlint_8f_Sheet.png" => (64, 32, .5f, .5f),

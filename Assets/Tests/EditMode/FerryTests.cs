@@ -99,7 +99,7 @@ namespace EpochOfWar.Tests.EditMode
                     r.sharedMaterial && r.sharedMaterial.name=="MAT_QuantizedLitSprite"));
                 Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("TILE_Ferry_TimberPier")));
                 Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("PROP_Ferry_Drawbridge_Leaf")));
-                Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("PROP_Ferry_HarborStandard")));
+                VerifyStandards(d, renderers);
                 Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("PROP_Ferry_SupplyRack")));
                 Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("PROP_Ferry_CampaignTable")));
                 Assert.IsTrue(renderers.Any(r=>r.sprite && r.sprite.name.StartsWith("PROP_Ferry_BeaconTower_Off")));
@@ -179,18 +179,50 @@ namespace EpochOfWar.Tests.EditMode
                 var stageDirector=Object.FindAnyObjectByType<BattlefieldStageDirector>();
                 Assert.IsNotNull(stageDirector);
                 Assert.AreEqual(2, stageDirector.warShips.Length);
+                Assert.AreEqual(-2.9f, stageDirector.waterLineWorldY, .001f);
+                // Include both inactive bridge colliders to check the completed walking surface.
+                var ground = d.transform.Find("FerryWorld/HarborTerrain")
+                    .GetComponentsInChildren<BoxCollider2D>(true).Where(c => !c.usedByEffector)
+                    .OrderBy(c => c.transform.position.x).ToArray();
+                float edge = -4f;
+                foreach (var section in ground)
+                {
+                    Vector2 center = (Vector2)section.transform.position + section.offset;
+                    Assert.AreEqual(edge, center.x - section.size.x / 2f, .001f, section.name);
+                    Assert.AreEqual(0f, center.y + section.size.y / 2f, .001f, section.name);
+                    edge = center.x + section.size.x / 2f;
+                }
+                Assert.GreaterOrEqual(edge, 160f);
+                foreach (var prefix in new[] { "SkyTile_", "BG3Tile_", "BG2Tile_", "PROP_Ferry_PierPiling" })
+                {
+                    var tiles = renderers.Where(r => r.name.StartsWith(prefix)).ToArray();
+                    Assert.IsNotEmpty(tiles, prefix);
+                    foreach (var tile in tiles)
+                        Assert.AreEqual(stageDirector.waterLineWorldY, tile.bounds.min.y, .001f, tile.name);
+                }
                 Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name.StartsWith("TILE_Ferry_ArchQuay")));
                 foreach (var tile in renderers.Where(r => r.sprite && r.sprite.name.Contains("Quay")))
                 {
                     Assert.IsFalse(tile.flipY);
                     Assert.That(stageDirector.waterLineWorldY - tile.bounds.min.y, Is.InRange(.06f, .12f));
                 }
+                CollectionAssert.AreEquivalent(new[] { "HarborTrireme_West", "HarborTrireme_East" },
+                    stageDirector.warShips.Select(s => s.name));
                 foreach (var ship in stageDirector.warShips)
                 {
-                    Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name.StartsWith("TILE_Ferry_ArchQuay") &&
-                        r.bounds.min.x < ship.transform.position.x && r.bounds.max.x > ship.transform.position.x));
-                    Assert.Less(ship.transform.Find("Hull").GetComponent<SpriteRenderer>().bounds.min.y,
-                        stageDirector.waterLineWorldY);
+                    var hull = ship.transform.Find("Hull").GetComponent<SpriteRenderer>();
+                    var crew = ship.GetComponentInChildren<TriremeArcherCrew>().GetComponent<SpriteRenderer>();
+                    Assert.AreEqual(ship.baseWaterY, ship.transform.position.y, .001f);
+                    Assert.AreEqual(6, hull.sortingOrder);
+                    Assert.AreEqual(8, crew.sortingOrder);
+                    float travel = ship.bobAmplitude + .5f / ship.pixelsPerUnit;
+                    foreach (var part in new[] { hull, crew })
+                    {
+                        Assert.AreEqual("PlayFront", part.sortingLayerName);
+                        Assert.LessOrEqual(part.bounds.max.y + travel, -.35f, ship.name);
+                    }
+                    Assert.Less(hull.bounds.min.y + travel, stageDirector.waterLineWorldY);
+                    Assert.Greater(hull.bounds.max.y - travel, stageDirector.waterLineWorldY);
                 }
                 Assert.IsNotNull(Object.FindAnyObjectByType<DriftingCloudLayer>());
                 Assert.IsTrue(renderers.Any(r => r.sharedMaterial && r.sharedMaterial.name == "MAT_QuantizedBanner"));
@@ -212,6 +244,55 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsTrue(EditorBuildSettings.scenes.Any(s=>s.path=="Assets/Scenes/Tutorial_Ferry.unity"));
             }
             finally {EditorSceneManager.RestoreSceneManagerSetup(previous);}
+        }
+
+        static void VerifyStandards(FerryDirector d, SpriteRenderer[] renderers)
+        {
+            var standards = d.GetComponentsInChildren<Transform>(true).Where(t => t.name == "HarborStandard").ToArray();
+            Assert.AreEqual(7, standards.Length);
+            Assert.IsFalse(renderers.Any(r => r.sprite && r.sprite.name.StartsWith("PROP_Ferry_HarborStandard")));
+            foreach (var standard in standards)
+            {
+                var pole = standard.Find("Pole").GetComponent<SpriteRenderer>();
+                var cloth = standard.Find("Cloth").GetComponent<SpriteRenderer>();
+                Assert.AreEqual("PROP_Ferry_FlagPole_Static", pole.sprite.name);
+                Assert.AreEqual("PROP_Ferry_FlagCloth_Sway", cloth.sprite.name);
+                Assert.AreEqual("MAT_QuantizedLitSprite", pole.sharedMaterial.name);
+                Assert.AreEqual("MAT_QuantizedBanner", cloth.sharedMaterial.name);
+                Assert.AreEqual(pole.sortingLayerID, cloth.sortingLayerID);
+                Assert.AreEqual(pole.sortingOrder + 1, cloth.sortingOrder);
+                Assert.AreEqual(pole.transform.position, cloth.transform.position);
+                Assert.AreEqual(pole != d.flagPole, pole.enabled);
+                Assert.AreEqual(cloth != d.flagCloth, cloth.enabled);
+            }
+            Assert.AreEqual("MAT_QuantizedLitSprite", d.flagHoist.sharedMaterial.name);
+            Assert.AreEqual(d.flagPole.transform.position, d.flagHoist.transform.position);
+            Assert.AreEqual(12, d.flagFrames.Length);
+            Assert.AreSame(d.flagFrames[0], d.flagHoist.sprite);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(FerryDirector).GetField("p", flags).SetValue(d, new FerryProgress { step = 4 });
+            bool Use(bool pressed, float x) => (bool)typeof(FerryDirector).GetMethod("TryTakeDispatch", flags)
+                .Invoke(d, new object[] { pressed, x });
+            void Tick() => typeof(FerryDirector).GetMethod("AnimateFlag", flags).Invoke(d, new object[] { 1f / 12f });
+            Assert.IsFalse(Use(false, 21f));
+            Assert.IsFalse(Use(true, 17f));
+            Assert.IsTrue(Use(true, 21f));
+            for (int i = 0; i < 12; i++)
+            {
+                Assert.AreEqual($"PROP_Ferry_Flag_Raise_12f_Sheet_F{i + 1:00}", d.flagFrames[i].name);
+                Assert.IsTrue(d.flagHoist.enabled);
+                Assert.AreSame(d.flagFrames[i], d.flagHoist.sprite);
+                Assert.IsFalse(d.flagPole.enabled || d.flagCloth.enabled);
+                Tick();
+            }
+            Assert.IsFalse(d.flagHoist.enabled);
+            Assert.IsTrue(d.flagPole.enabled && d.flagCloth.enabled);
+            var pulse = new SerializedObject(new SerializedObject(d).FindProperty("flagPulse").objectReferenceValue);
+            Assert.Greater(pulse.FindProperty("m_Intensity").floatValue, 0f);
+            for (int i = 0; i < 6; i++) Tick();
+            pulse.Update();
+            Assert.AreEqual(0f, pulse.FindProperty("m_Intensity").floatValue);
+            Assert.IsTrue(d.flagPole.enabled && d.flagCloth.enabled);
         }
 
         static void VerifyHitPlayback(FerryDirector director, FerryTarget[] targets)

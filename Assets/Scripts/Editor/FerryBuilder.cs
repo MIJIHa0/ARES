@@ -186,8 +186,7 @@ namespace EpochOfWar.Editor
                 throw new InvalidOperationException("[Ferry] Missing V5 Ferry background parallax sprites.");
 
             float skyWidth = skySprite.bounds.size.x;
-            float skyHeight = skySprite.bounds.size.y;
-            float skyCenterY = WaterY + skyHeight * 0.5f;
+            float skyCenterY = WaterY - skySprite.bounds.min.y;
             int skyIndex = 0;
             for (float cx = -40f; cx <= 200.5f; cx += skyWidth)
                 AddRenderer(Place(skyRoot, "SkyTile_" + (skyIndex++), cx, skyCenterY), skySprite, unlit, "Sky", -20);
@@ -195,12 +194,12 @@ namespace EpochOfWar.Editor
             float bg3Width = bg3Sprite.bounds.size.x;
             int bg3Index = 0;
             for (float cx = -40f; cx <= 200.5f; cx += bg3Width)
-                AddRenderer(Place(bg3Root, "BG3Tile_" + (bg3Index++), cx, WaterY), bg3Sprite, lit, "BG3", 0);
+                AddRenderer(Place(bg3Root, "BG3Tile_" + (bg3Index++), cx, WaterY - bg3Sprite.bounds.min.y), bg3Sprite, lit, "BG3", 0);
 
             float bg2Width = bg2Sprite.bounds.size.x;
             int bg2Index = 0;
             for (float cx = -40f; cx <= 200.5f; cx += bg2Width)
-                AddRenderer(Place(bg2Root, "BG2Tile_" + (bg2Index++), cx, WaterY), bg2Sprite, lit, "BG2", 0);
+                AddRenderer(Place(bg2Root, "BG2Tile_" + (bg2Index++), cx, WaterY - bg2Sprite.bounds.min.y), bg2Sprite, lit, "BG2", 0);
 
             var clouds = Place(skyRoot, "AegeanClouds");
             var cloud = First("BG_Clouds_Drifting_Seamless");
@@ -238,10 +237,10 @@ namespace EpochOfWar.Editor
                 strip.localScale = Vector3.one;
             }
 
-            void Piling(float x, float pierTopY, float bottom = 0f)
+            void Piling(float x, float pierTopY)
             {
-                float h = Mathf.Max(0.75f, pierTopY - bottom - 0.15f);
-                Transform piling = Place(terrain, "PROP_Ferry_PierPiling", x, bottom);
+                float h = pierTopY - WaterY - 0.15f;
+                Transform piling = Place(terrain, "PROP_Ferry_PierPiling", x, WaterY);
                 var sr = AddRenderer(piling, pilingSprite, lit, "PlayBack", -2);
                 sr.drawMode = SpriteDrawMode.Tiled;
                 sr.size = new Vector2(pilingSprite.bounds.size.x, h);
@@ -286,18 +285,16 @@ namespace EpochOfWar.Editor
                 }
             }
 
-            Quay("Quay_WestApproach", -4f, 9f, quaySprite);
+            Quay("Quay_WestApproach", -4f, 10f, quaySprite);
             Quay("Quay_InnerHarbor", 10f, 60f, archSprite);
             Quay("WestAbutment", 60f, 64f, quaySprite);
             Quay("WestLanding", 71f, 74f, quaySprite);
             Quay("Quay_EastApproach", 74f, 134f, archSprite);
             Quay("EastAbutment", 134f, 138f, quaySprite);
-            Quay("Quay_BeaconReach", 145f, 156f, quaySprite);
+            Quay("Quay_BeaconReach", 145f, 160f, quaySprite);
 
             Pier("Pier_LowDeck", 5.5f, 8.5f, 1.25f);
-            Pier("Pier_HighDeck_West", 10.5f, 14f, 2.7f);
-            Pier("Pier_HighDeck_East", 14f, 20f, 2.7f);
-            Pier("Pier_MidScaffold", 37.5f, 41.2f, 2f);
+            Pier("Pier_HighDeck", 10.5f, 20f, 2.7f);
             Pier("Pier_BeaconScaffold", 125f, 129f, 2f);
 
             GameObject Bridge(string name, float centerX, float centerY)
@@ -312,7 +309,7 @@ namespace EpochOfWar.Editor
                 // The painted walking surface is seven pixels below the leaf's top.
                 art.localPosition = Vector3.up * (.3f + 7f / 16f - bridgeSprite.bounds.max.y);
                 foreach (float side in new[] { -1f, 1f })
-                    Piling(centerX + side * 2.6f, -.65f, WaterY - .1f);
+                    Piling(centerX + side * 2.6f, -.65f);
                 art.localScale = Vector3.one;
                 AddRenderer(art, bridgeSprite, lit, "Play", 2);
                 return t.gameObject;
@@ -324,14 +321,24 @@ namespace EpochOfWar.Editor
             root.east.SetActive(false);
 
             // ---------- Harbor standards & quivers ----------
-            Sprite standardSprite = First("PROP_Ferry_HarborStandard");
-            if (standardSprite != null)
+            Sprite pole = First("PROP_Ferry_FlagPole_Static");
+            Sprite cloth = First("PROP_Ferry_FlagCloth_Sway");
+            var banner = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedBanner.mat");
+            root.flagFrames = Sheet("PROP_Ferry_Flag_Raise_12f_Sheet");
+            if (!pole || !cloth || !banner || root.flagFrames.Length != 12)
+                throw new InvalidOperationException("[Ferry] Missing split standard or 12-frame hoist.");
+            const float dispatchX = 21f;
+            foreach (float sx in new[] { 0f, dispatchX, 46f, 74f, 92f, 112f, 153f })
             {
-                var banner = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/MAT_QuantizedBanner.mat");
-                foreach (float sx in new[] { 2f, 21f, 46f, 72f, 94f, 112f, 146f })
-                    AddRenderer(Place(world, "HarborStandard", sx, 0f), standardSprite, banner, "PlayBack", -6);
+                var standard = Place(world, "HarborStandard", sx);
+                var shaft = AddRenderer(Place(standard, "Pole", sx), pole, lit, "PlayBack", -6);
+                var fabric = AddRenderer(Place(standard, "Cloth", sx), cloth, banner, "PlayBack", -5);
+                if (sx != dispatchX) continue;
+                root.flagPole = shaft;
+                root.flagCloth = fabric;
+                shaft.enabled = fabric.enabled = false;
+                root.flagHoist = AddRenderer(Place(standard, "Hoist", sx), root.flagFrames[0], lit, "PlayBack", -6);
             }
-            else Debug.LogWarning("[Ferry] Missing PROP_Ferry_HarborStandard.");
 
             Sprite quiverSprite = First("PROP_ArrowQuiver_Full");
             if (quiverSprite != null)
@@ -360,7 +367,7 @@ namespace EpochOfWar.Editor
             if (supplySprite != null)
                 AddRenderer(Place(world, "SupplyRack", 96f, 0f), supplySprite, lit, "PlayBack", -3);
             if (tableSprite != null)
-                AddRenderer(Place(world, "CampaignTable", 102f, 0f), tableSprite, lit, "PlayBack", -3);
+                AddRenderer(Place(world, "CampaignTable", 101f, 0f), tableSprite, lit, "PlayBack", -3);
 
             // ---------- Far beacon (x = 149) ----------
             Sprite beaconOff = First("PROP_Ferry_BeaconTower_Off");
@@ -485,7 +492,7 @@ namespace EpochOfWar.Editor
             Dummy(30, 105f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(31, 109f, 0f, dummyIdle, dummyHit, 1.3f, 2.7f, 1.35f, 0f, "TrainingDummy");
             Dummy(6, 29f, 2.65f, hangingTarget, Sheet("PROP_Ferry_HangingTarget_Hit_8f_Sheet"), 1.8f, 2.4f, -0.35f, -1.35f, "HangingTarget");
-            GallowsPost(29f, 3.85f);
+            GallowsPost(29f, 2.65f - 1.35f + hangingTarget.bounds.max.y);
             // Hanging cauldrons (grounded on timber gallows posts so they never float in empty air)
             FerryTarget finalPot = null;
             foreach (int id in new[] { 13, 28 })
@@ -493,12 +500,13 @@ namespace EpochOfWar.Editor
                 float x = id == 13 ? 56f : 122f;
                 float y = id == 13 ? 4f : 5f;
                 var pot = Dummy(id, x, y, hangingCauldron, Sheet("PROP_Ferry_HangingCauldron_Drop_12f_Sheet"),
-                    1.7f, 2.4f, 0f, -1.75f, "HangingCauldron");
+                    1.7f, 3.2f, .4f, -1.75f, "HangingCauldron");
                 if (id == 28) finalPot = pot;
                 pot.snapFrames = Sheet("VFX_Ferry_RopeSnap_8f_Sheet");
-                pot.snap = AddRenderer(Place(pot.transform, "RopeSnap", x, y + 1f), pot.snapFrames[0], unlit, "PlayFront", 10);
+                float hookY = y - 1.75f + hangingCauldron.bounds.max.y - 6f / hangingCauldron.pixelsPerUnit;
+                pot.snap = AddRenderer(Place(pot.transform, "RopeSnap", x, hookY), pot.snapFrames[0], unlit, "PlayFront", 10);
                 pot.snap.enabled = false;
-                GallowsPost(x, y + 1.1f);
+                GallowsPost(x, hookY);
             }
             // Rope posts grounded solidly on stone dock edges (never floating over water gaps)
             RopePost(16, 71.5f);
@@ -514,7 +522,7 @@ namespace EpochOfWar.Editor
             Enemy(26, "ENM_E1_Sel_Spear", 135f, 0f, 1.5f, 2.9f, "ElitePhalanxSpearman");
 
             // ---------- Harbor warships with TriremeArcherCrew (Step 19 volley, Step 22 backdrop) ----------
-            void HarborWarship(string name, float x, float y)
+            void HarborWarship(string name, float x)
             {
                 Sprite hullSprite = First("PROP_Trireme_Galley");
                 if (hullSprite == null)
@@ -525,18 +533,23 @@ namespace EpochOfWar.Editor
                 if (crewIdle.Length == 0 || crewVolley.Length == 0 || crewFireArrows.Length == 0)
                     throw new InvalidOperationException("[Ferry] Missing Trireme archer crew / fire arrow sheets.");
 
+                // Gate2 Alpha sits 39 source pixels below the horizon. Scale the whole
+                // assembly, including the archer muzzles, to fit the ferry's water band.
+                const float shipScale = .625f;
+                float y = WaterY - 39f / hullSprite.pixelsPerUnit * shipScale;
                 Transform ship = Place(world, name, x, y);
+                ship.localScale = Vector3.one * shipScale;
                 var buoyancy = ship.gameObject.AddComponent<BuoyantWarShip>();
                 buoyancy.baseWaterY = y;
                 buoyancy.sailSpeed = 0;
                 buoyancy.phaseOffset = x;
                 Transform hull = Place(ship, "Hull", x, y);
                 hull.localPosition = Vector3.zero;
-                AddRenderer(hull, hullSprite, lit, "PlayBack", 2);
+                AddRenderer(hull, hullSprite, lit, "PlayFront", 6);
 
                 Transform crewNode = Place(ship, "TriremeArcherCrew", x, y);
                 crewNode.localPosition = new Vector3(-.5f, -1.5625f);
-                SpriteRenderer crewSr = AddRenderer(crewNode, crewIdle[0], lit, "PlayBack", 5);
+                SpriteRenderer crewSr = AddRenderer(crewNode, crewIdle[0], lit, "PlayFront", 8);
 
                 var muzzles = new List<Transform>();
                 Vector2[] muzzleOffsets = { new Vector2(-1.6f, 1.65f), new Vector2(0f, 1.85f), new Vector2(1.6f, 1.65f) };
@@ -566,10 +579,8 @@ namespace EpochOfWar.Editor
                 crewSo.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(crew);
             }
-            // Center pivot, oars extend half a unit below the surface.
-            float hullY = WaterY - First("PROP_Trireme_Galley").bounds.min.y - .5f;
-            HarborWarship("HarborTrireme_West", 86.5f, hullY);
-            HarborWarship("HarborTrireme_East", 116.5f, hullY);
+            HarborWarship("HarborTrireme_West", 86.5f);
+            HarborWarship("HarborTrireme_East", 116.5f);
 
             // ---------- Warm Aegean sunset URP 2D Lights ----------
             var fires = new List<Light2D>();
@@ -584,10 +595,12 @@ namespace EpochOfWar.Editor
                 light.pointLightInnerRadius = inner;
                 light.pointLightOuterRadius = outer;
                 ConfigureLightLayers(light);
-                fires.Add(light);
+                if (intensity > 0f) fires.Add(light);
                 return light;
             }
 
+            root.flagPulse = PointLight("DispatchCrestLight", dispatchX, 3.8f, new Color(1f, .72f, .26f), 0f, 3f);
+            root.flagPulse.transform.SetParent(root.flagHoist.transform.parent, true);
             PointLight("SanctuaryPointLight", 60f, 2.2f, new Color(1f, 0.62f, 0.28f, 1f), 2.8f, 7.8f);
             PointLight("SupplyCampPointLight", 96f, 1.8f, new Color(1f, 0.60f, 0.26f, 1f), 2.4f, 6.8f);
             var beaconLight = PointLight("BeaconTowerPointLight", 149f, 4f, new Color(1f, 0.58f, 0.24f, 1f), 3.4f, 10f);
@@ -630,9 +643,9 @@ namespace EpochOfWar.Editor
             stageDirector.flickeringBraziers = fires.ToArray();
             stageDirector.parallaxLayers = new[]
             {
-                Parallax("Sky", skyRoot, 0f, 0f),
-                Parallax("BG3", bg3Root, 0.16f, 0.86f),
-                Parallax("BG2", bg2Root, 0.36f, 0.96f)
+                Parallax("Sky", skyRoot, 0f, 1f),
+                Parallax("BG3", bg3Root, 0.16f, 1f),
+                Parallax("BG2", bg2Root, 0.36f, 1f)
             };
             EditorUtility.SetDirty(stageDirector);
 

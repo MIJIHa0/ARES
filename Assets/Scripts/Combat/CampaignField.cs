@@ -141,7 +141,7 @@ namespace EpochOfWar.Combat
     }
 
     public Light2D storm;
-    internal static void ArtilleryFlashes(Light2D[] batteries)
+    internal static void ArtilleryFlashes(Light2D[] batteries, SpriteRenderer[] flashes = null, Sprite[] frames = null)
     {
         if (batteries == null) return;
         for (int i = 0; i < batteries.Length; i++)
@@ -149,6 +149,9 @@ namespace EpochOfWar.Combat
             if (!batteries[i]) continue;
             float age = Mathf.Repeat(Time.time + i * 2.3f, 5.7f);
             batteries[i].intensity = .24f + 2.6f * Mathf.Clamp01(1 - age * 4);
+            if (flashes == null || i >= flashes.Length || !flashes[i] || frames == null || frames.Length == 0) continue;
+            flashes[i].enabled = age < .32f;
+            if (flashes[i].enabled) CampaignEffects.Pose(flashes[i], frames, age / .32f);
         }
     }
 
@@ -165,6 +168,11 @@ namespace EpochOfWar.Combat
     {
         if (subscribed) return;
         subscribed = true;
+        if (hero && (farm || bridge))
+        {
+            movement = hero.GetComponent<HeroMovementController>();
+            if (movement) movement.DroppedThrough += TrackDrop;
+        }
         CombatEventBus.OnHeroRespawned += HandleHeroRespawned;
     }
 
@@ -172,6 +180,7 @@ namespace EpochOfWar.Combat
     {
         if (!subscribed) return;
         subscribed = false;
+        if (movement) movement.DroppedThrough -= TrackDrop;
         CombatEventBus.OnHeroRespawned -= HandleHeroRespawned;
     }
 
@@ -390,6 +399,30 @@ namespace EpochOfWar.Combat
             DamageRules.ApplyHostileDamage(hero,Vector2.up,2,gameObject,damage:hazard,attackId:DamageRules.NewAttackId());
     }
     int hazard;
+    // Shared by the scene builder and input handling so every visible stair is usable.
+    public static readonly Vector2 LadderFoot = new Vector2(118,-3);
+    public static readonly Vector2[] StairFeet =
+    {
+        new Vector2(44,-3), new Vector2(72,-3), new Vector2(104,-3), new Vector2(128,-3), new Vector2(246,0)
+    };
+
+    static readonly Vector2[] ClimbFeet = StairFeet.Append(LadderFoot).ToArray();
+
+    // The 2.45-unit hero can land on a 1.5-unit step before clearing the dropped
+    // platform. Release the movement controller's ignore pair on that landing.
+    static readonly System.Reflection.MethodInfo RestoreDrop =
+        typeof(HeroMovementController).GetMethod("RestorePlatformCollision",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+    bool dropPending;
+    void TrackDrop() => dropPending = true;
+
+    void RestoreDropIfNeeded()
+    {
+        if (!dropPending) return;
+        RestoreDrop?.Invoke(movement, null);
+        dropPending = false;
+    }
+
     bool climbing;
     Vector2 ladderTop;
     float savedGravity;
@@ -400,9 +433,11 @@ namespace EpochOfWar.Combat
         var keys = Keyboard.current;
         if (climbing || movement.MovementLocked || keys == null ||
             !(keys.wKey.wasPressedThisFrame || keys.upArrowKey.wasPressedThisFrame)) return;
-        foreach (var foot in LadderFeet)
+        foreach (var foot in ClimbFeet)
         {
-            if (Mathf.Abs(pos.x - foot.x) > 1 || Mathf.Abs(pos.y - foot.y) > .5f) continue;
+            float height = pos.y - foot.y;
+            if (Mathf.Abs(pos.x - foot.x) > 1.6f ||
+                (Mathf.Abs(height) > 1f && Mathf.Abs(height - 1.5f) > 1f)) continue;
             climbing = true;
             movement.MovementLocked = true;
             ladderTop = foot + Vector2.up * 3.15f;
@@ -417,17 +452,15 @@ namespace EpochOfWar.Combat
         }
     }
 
-    static readonly Vector2[] LadderFeet = { new Vector2(72,-3), new Vector2(118,-3), new Vector2(246,0) };
-
     void FixedUpdate()
     {
+        if (dropPending && movement.IsGrounded && !climbing) RestoreDropIfNeeded();
         if (!climbing) return;
         var rb = movement.Body;
         climbElapsed += Time.fixedDeltaTime;
         var keys = Keyboard.current;
-        bool cancel = !hero.IsAlive || climbElapsed > 0.85f ||
+        bool cancel = !hero.IsAlive || climbElapsed > 1.4f ||
             Vector2.Distance(rb.position, ladderTop) < .025f ||
-            Mathf.Abs(rb.position.x - ladderTop.x) > 1.5f ||
             (keys != null && (keys.spaceKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame ||
                 keys.downArrowKey.wasPressedThisFrame));
         if (cancel)
@@ -443,6 +476,7 @@ namespace EpochOfWar.Combat
     {
         if (!climbing || !movement) return;
         climbing = false;
+        RestoreDropIfNeeded();
         var rb = movement.Body;
         if (rb)
         {
@@ -518,12 +552,12 @@ namespace EpochOfWar.Combat
         if(length==40){Complete(true);return;}
         switch(wave)
         {
-            case 0: if(x>=(farm?75:50)) Next(pos.y>(farm?1.5f:-1.5f)?1:11);break;
+            case 0: if(x>=(farm?90:50)) Next(pos.y>(farm?1.5f:-1.5f)?1:11);break;
             case 1: case 11: if(x>=(farm?109:136))Next(2);break;
             case 2:
                 if(farm && x>102){if(!used)CombatEventBus.RaiseToast("返回中庭旗台 / Return to the courtyard");used=true;return;}
                 if(farm || x>=185)Next(3);break;
-            case 3: Next(4);break;
+            case 3: if (x >= (farm ? 174 : 215)) Next(4);break;
             case 4: if(x>=220)Next(5);break;
             case 5:
                 if(!cleared){

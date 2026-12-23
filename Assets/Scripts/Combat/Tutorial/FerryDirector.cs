@@ -17,6 +17,10 @@ namespace EpochOfWar.Combat
         public Sprite beaconOffSprite;
         public Sprite[] beaconLitFrames, igniteFrames;
         public SpriteRenderer ignition;
+        public SpriteRenderer flagPole, flagCloth, flagHoist;
+        public Sprite[] flagFrames;
+        public UnityEngine.Rendering.Universal.Light2D flagPulse;
+        float hoistFrame = -1f;
         public SpriteRenderer[] embers;
         public Sprite[] courierIdleFrames;
         public Sprite[] courierRunFrames;
@@ -161,10 +165,16 @@ namespace EpochOfWar.Combat
             else SetPage(Step==23?Page.Table:Page.Play);
             overlayDirty=true;
         }
+        static void MarkTutorialSeen()
+        {
+            PlayerPrefs.SetInt("EpochOfWar.FirstLaunchTutorialSeen", 1);
+            PlayerPrefs.Save();
+        }
         void Exit(bool title=false)
         {
             if (leaving) return;
             leaving=true;
+            MarkTutorialSeen();
             if (title) CampaignShell.Started=false;
             RunStateService.SwapForTraining(original);
             CampaignShell.Paused=false;
@@ -207,6 +217,40 @@ namespace EpochOfWar.Combat
             hero.ApplySaveData(new CheckpointSaveData{heroMaxHp=100,heroHp=hp,heroArrows=ammo,gold=gold});
             hero.Fervor.SetPoints(energy);
         }
+        void SetFlagRaised(bool raised)
+        {
+            hoistFrame = -1f;
+            flagPulse.intensity = 0f;
+            flagPole.enabled = flagCloth.enabled = raised;
+            flagHoist.enabled = !raised;
+            flagHoist.sprite = flagFrames[0];
+        }
+
+        bool TryTakeDispatch(bool use, float x)
+        {
+            if (!use || Step != 4 || x <= 18f || hoistFrame >= 0f) return false;
+            hoistFrame = 0f;
+            flagHoist.sprite = flagFrames[0];
+            return true;
+        }
+
+        void AnimateFlag(float dt)
+        {
+            if (flagPulse.intensity > 0f)
+                flagPulse.intensity = Mathf.MoveTowards(flagPulse.intensity, 0f, 8f * dt);
+            if (hoistFrame < 0f) return;
+            // Keep every crest frame visible even if a slow update spans multiple frames.
+            hoistFrame += Mathf.Min(1f, dt * 12f);
+            int frame = Mathf.FloorToInt(hoistFrame);
+            if (frame < flagFrames.Length)
+            {
+                flagHoist.sprite = flagFrames[frame];
+                return;
+            }
+            SetFlagRaised(true);
+            flagPulse.intensity = 3f;
+        }
+
         void SetBeacon(bool on, bool burst = false)
         {
             if (ignition) ignition.enabled = on && burst;
@@ -272,6 +316,7 @@ namespace EpochOfWar.Combat
             startArrows=hero.MaxArrows;
             west.SetActive(p.rope);
             if (statueFire) statueFire.SetActive(p.lit);
+            SetFlagRaised(Step > 4);
             SetBeacon(p.beacon);
             if (Step==12) hero.TryConsumeArrow();
             if (Step==19) hero.Fervor.SetPoints(25);
@@ -400,6 +445,7 @@ namespace EpochOfWar.Combat
             }
             if (page!=Page.Play) return;
             if (!hero.IsAlive) { SetPage(Page.Failed); return; }
+            AnimateFlag(Time.deltaTime);
             if (k!=null && k.hKey.wasPressedThisFrame)
             {
                 p.assisted=true;
@@ -472,7 +518,7 @@ namespace EpochOfWar.Combat
                 case 1: if (move.IsGrounded && X>5.5f && X<8.5f && y>1) Advance(); break;
                 case 2: if (move.IsGrounded && X>=10.5f && X<=14.05f && y>2.4f) Advance(); break;
                 case 3: if (dropped && move.IsGrounded && y<.5f) Advance(); break;
-                case 4: if (X>18 && use) Advance(); break;
+                case 4: if (TryTakeDispatch(use, X)) Advance(); break;
                 case 14: if (p.lit) Advance(); break;
                 case 15: if (p.visited) Advance(); break;
                 case 16: if (west.activeSelf && bridgeDelay<=0) Advance(); break;
@@ -507,6 +553,7 @@ namespace EpochOfWar.Combat
                 case 22:
                     if (use && p.Ignite(Guards,!T(26).IsAlive,east.activeSelf && bridgeDelay<=0,Mathf.Abs(X-149)<2 && move.IsGrounded))
                     {
+                        MarkTutorialSeen();
                         SetBeacon(true, true); p.Save(); signal=1.8f; move.MovementLocked=true;
                         CombatEventBus.RaiseCombatSound(CombatSound.BrazierIgnite);
                     }

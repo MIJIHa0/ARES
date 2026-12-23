@@ -14,7 +14,7 @@ namespace EpochOfWar.Editor
 {
     public static class OverhaulBatchRunner
     {
-        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v6";
+        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v7";
 
         [MenuItem("Tools/EpochOfWar/Rebuild All Overhaul Scenes (Era2 Orleans + Era3 + Era4 + Ferry + WorldMap)")]
         public static void RebuildAllOverhaulScenes()
@@ -103,9 +103,9 @@ namespace EpochOfWar.Editor
 
             CaptureStage("Assets/Scenes/Era4_IronBridgeTrench.unity", new[]
             {
-                ("12_Era4_IronBridge_Zone1.png", 24f, 3.6f),
-                ("13_Era4_IronBridge_Zone2_Foundry.png", 150f, 3.6f),
-                ("14_Era4_IronBridge_Winch.png", 256f, 3.6f)
+                ("12_Era4_IronBridge_Zone1_Stairs.png", 56f, 2.8f),
+                ("13_Era4_IronBridge_Zone2_Foundry.png", 140f, 3.4f),
+                ("14_Era4_IronBridge_Winch.png", 252f, 3.6f)
             });
 
             CaptureStage("Assets/Scenes/Era4_Boss_Waterloo.unity", new[]

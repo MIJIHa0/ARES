@@ -18,6 +18,66 @@ namespace EpochOfWar.Tests.EditMode
     {
         private string tempSavePath;
 
+        [TestCase(true, false, null, false, true)]
+        [TestCase(false, false, null, false, false)]
+        [TestCase(true, true, null, false, false)]
+        [TestCase(true, false, "Era4_Boss_Waterloo", false, false)]
+        [TestCase(true, false, null, true, false)]
+        public void FirstLaunchRedirectIsLimitedToUnseenTitleLaunches(bool playing, bool started,
+            string review, bool seen, bool redirect)
+        {
+            Assert.AreEqual("EpochOfWar.FirstLaunchTutorialSeen", WorldMapController.FirstLaunchTutorialKey);
+            var method = typeof(WorldMapController).GetMethod("ShouldStartTutorial",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.AreEqual(redirect, method.Invoke(null, new object[] { playing, started, review, seen }));
+        }
+
+        [TestCase(1, "Era1_Boss_Cannae")]
+        [TestCase(3, "Era3_Boss_StRomanus")]
+        public void CheckpointSurvivesSuspensionButNotFreshEntryVictoryOrNewCampaign(int era, string stage)
+        {
+            bool preview = GameDataLoader.PreviewInTests;
+            RunStateService run;
+            try
+            {
+                GameDataLoader.PreviewInTests = era >= 3;
+                run = new RunStateService(null, tempSavePath);
+            }
+            finally { GameDataLoader.PreviewInTests = preview; }
+            RunStateService.SetActiveForTests(run);
+            run.StartNewCampaign(23);
+            for (int i = 1; i < era; i++)
+                Assert.True(run.AdvanceToNextEra());
+            run.PrepareBattleEntry(stage, 12, true);
+            Assert.AreEqual(era >= 3, run.FieldActive);
+            var checkpoint = new CheckpointSaveService();
+            void SaveStatue() => checkpoint.Save(new CheckpointSaveData
+            {
+                stageId = stage, fieldInstance = run.State.fieldInstance, lastCheckpointId = "gate"
+            });
+            try
+            {
+                SaveStatue();
+                run.SetPendingBattleSuspended(true);
+                run.PrepareBattleEntry(stage, 12, true);
+                Assert.True(checkpoint.TryLoad(out var saved));
+                Assert.AreEqual(saved.fieldInstance, run.State.fieldInstance);
+                run.PrepareBattleEntry(stage, 12, true);
+                Assert.AreNotEqual(saved.fieldInstance, run.State.fieldInstance);
+                Assert.False(checkpoint.TryLoad(out _));
+                checkpoint = new CheckpointSaveService();
+                SaveStatue();
+                run.RecordBattleVictory(10, true);
+                Assert.False(checkpoint.TryLoad(out _));
+                run.PrepareBattleEntry(stage, 12, true);
+                checkpoint = new CheckpointSaveService();
+                SaveStatue();
+                run.StartNewCampaign(24);
+                Assert.False(checkpoint.TryLoad(out _));
+            }
+            finally { checkpoint.DeleteSave(); }
+        }
+
         [SetUp]
         public void SetUp()
         {

@@ -54,6 +54,40 @@ namespace EpochOfWar.Tests.EditMode
             AssertStereoCue(resource);
         }
 
+        [Test]
+        public void FerryReplacesMapMusicAndRepairsWrongClipEvenOnRepeatedSceneNotification()
+        {
+            var host = new GameObject("Music test");
+            bool wasPaused = AudioListener.pause;
+            try
+            {
+                var player = host.AddComponent<CampaignMusicPlayer>();
+                var source = host.AddComponent<AudioSource>();
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic;
+                typeof(CampaignMusicPlayer).GetField("musicSource", flags).SetValue(player, source);
+                var change = typeof(CampaignMusicPlayer).GetMethod("PlaySceneCue", flags);
+                change.Invoke(player, new object[] { "WorldMap_Main" });
+                var map = source.clip;
+                Assert.AreEqual("bgm_worldmap_campaign", map.name);
+                AudioListener.pause = true;
+                change.Invoke(player, new object[] { "Tutorial_Ferry" });
+                Assert.IsFalse(AudioListener.pause);
+                Assert.AreEqual("bgm_beacon_ferry", source.clip.name);
+                source.clip = map;
+                change.Invoke(player, new object[] { "Tutorial_Ferry" });
+                Assert.AreEqual("bgm_beacon_ferry", source.clip.name);
+                var duplicate = host.AddComponent<AudioSource>();
+                typeof(CampaignMusicPlayer).GetMethod("SilenceSources", flags).Invoke(player, null);
+                Assert.IsFalse(source.enabled || duplicate.enabled || duplicate.playOnAwake);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                AudioListener.pause = wasPaused;
+            }
+        }
+
         private static void AssertStereoCue(string resource)
         {
             AudioClip clip = Resources.Load<AudioClip>(resource);

@@ -19,6 +19,94 @@ namespace EpochOfWar.Tests.EditMode
     /// </summary>
     public class AuditRegressionVerificationTests
     {
+        [Test]
+        public void MeleeSeesAcrossScreenAlertsSquadAndStopsWalkingAtDrop()
+        {
+            var root = new GameObject("Probe fixture");
+            const string id = "enm_e1_gaul_berserker";
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            GameObject At(float x, float y)
+            {
+                var obj = new GameObject();
+                obj.transform.SetParent(root.transform);
+                obj.transform.position = new Vector3(x, 500f + y, 0);
+                return obj;
+            }
+            EnemyUnitController Enemy(float x)
+            {
+                var obj = At(x, 0);
+                obj.SetActive(false);
+                obj.AddComponent<Rigidbody2D>().gravityScale = 0;
+                obj.AddComponent<BoxCollider2D>();
+                var enemy = obj.AddComponent<EnemyUnitController>();
+                enemy.Initialize(id);
+                obj.SetActive(true);
+                return enemy;
+            }
+            try
+            {
+                var enemy = Enemy(0);
+                var ally = Enemy(-4);
+                var distant = Enemy(-9);
+                enemy.SetTarget(At(13, 0).transform);
+                float edge = 0.5f + GameDataLoader.LoadAll().GetEnemy(id).moveSpeedPx / 16f * Time.fixedDeltaTime;
+                // The outer ray misses. Only the closer ray sees this slightly lower platform.
+                var ground = At(edge - 0.98f, -1.2f);
+                ground.layer = LayerMask.NameToLayer("Ground");
+                ground.AddComponent<BoxCollider2D>().size = new Vector2(2, 1);
+                var tick = typeof(EnemyUnitController).GetMethod("TickAi", flags);
+                var walking = typeof(EnemyUnitController).GetProperty("IsWalking", flags);
+                Physics2D.SyncTransforms();
+                tick.Invoke(enemy, new object[] { Time.timeAsDouble });
+                Assert.AreEqual(EnemyAiState.Chase, enemy.CurrentState);
+                Assert.True(ally.IsAlerted);
+                Assert.False(distant.IsAlerted);
+                Assert.True((bool)walking.GetValue(enemy));
+                ground.transform.position += Vector3.down;
+                Physics2D.SyncTransforms();
+                tick.Invoke(enemy, new object[] { Time.timeAsDouble });
+                Assert.AreEqual(0f, enemy.GetComponent<Rigidbody2D>().velocity.x);
+                Assert.False((bool)walking.GetValue(enemy));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void VictoryAndToastStayInsideFramesAndHudOmitsDistanceGuidance()
+        {
+            var host = new GameObject("HUD regression");
+            try
+            {
+                var hud = host.AddComponent<CombatHudController>();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(CombatHudController).GetMethod("Awake", flags).Invoke(hud, null);
+                typeof(CombatHudController).GetMethod("ShowVictoryOverlay", flags).Invoke(hud, new object[] { 10, false });
+                typeof(CombatHudController).GetMethod("ShowToast", flags).Invoke(hud,
+                    new object[] { "Drawbridge gap ahead: press Shift to dash across. Shoot the rope to lower the bridge." });
+                var root = host.transform.Find("Combat HUD");
+                Assert.IsNull(root.Find("Field objective"));
+                foreach (string field in new[] { "victoryTitleLabel", "victoryReturnLabel", "victorySpoilsLabel",
+                    "victorySmokeLabel", "victoryHintLabel", "toast" })
+                {
+                    var label = (UnityEngine.UI.Text)typeof(CombatHudController).GetField(field, flags).GetValue(hud);
+                    Assert.True(label.resizeTextForBestFit, field);
+                    Assert.AreEqual(HorizontalWrapMode.Wrap, label.horizontalOverflow, field);
+                    Assert.AreEqual(VerticalWrapMode.Truncate, label.verticalOverflow, field);
+                    var rect = label.rectTransform;
+                    Assert.Less(rect.sizeDelta.x, ((RectTransform)rect.parent).sizeDelta.x);
+                    if (field == "victoryHintLabel") Assert.Greater(rect.anchoredPosition.y, -115f);
+                    if (field == "toast") Assert.GreaterOrEqual(rect.sizeDelta.y, 62f);
+                }
+                var trough = root.Find("Hero Vitals/Hero HP Frame/Bar Trough");
+                var trail = trough.Find("Damage Trail").GetComponent<UnityEngine.UI.Image>();
+                Assert.AreNotEqual(Color.white, trail.color);
+                Assert.AreSame(trough.Find("Fill").GetComponent<UnityEngine.UI.Image>().sprite, trail.sprite);
+                Assert.AreEqual(Vector2.zero, trail.rectTransform.anchorMin);
+                Assert.AreEqual(Vector2.one, trail.rectTransform.anchorMax);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         private static void RestoreSetup(SceneSetup[] setup)
         {
             if (setup != null && setup.Length > 0 && setup.Any(s => s.isLoaded && !string.IsNullOrEmpty(s.path)))

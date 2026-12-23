@@ -272,6 +272,72 @@ namespace EpochOfWar.Tests.EditMode
             finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
         }
 
+        static void AssertMelee(SerializedProperty sets, string family, string id, int comboCount)
+        {
+            foreach (string weapon in new[] { string.Empty, id })
+            {
+                var set = Enumerable.Range(0, sets.arraySize).Select(i => sets.GetArrayElementAtIndex(i))
+                    .Single(p => p.FindPropertyRelative("motionFamily").stringValue == family &&
+                                 p.FindPropertyRelative("weaponId").stringValue == weapon);
+                void Clip(string property, string suffix, int count = 12)
+                {
+                    string sheet = $"Hero/HiRes32/CHAR_Hero_E4_{family}_{suffix}_Sheet";
+                    var expected = Frames(sheet, count);
+                    var clip = set.FindPropertyRelative(property);
+                    Assert.AreEqual(count, clip.arraySize, sheet);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var frame = clip.GetArrayElementAtIndex(i).objectReferenceValue as Sprite;
+                        Assert.AreSame(expected[i], frame, $"{weapon} {sheet} frame {i}");
+                        Assert.AreEqual(32f, frame.pixelsPerUnit, sheet);
+                    }
+                }
+                Clip("idleFrames", "Idle_12f");
+                Clip("runFrames", "Run_12f");
+                Clip("jumpFrames", "Jump_12f");
+                Clip("dashAttackFrames", "DashAttack_12f");
+                Clip("jumpAttackFrames", "JumpAttack_12f");
+                Clip("comboFrames", $"Combo{comboCount}", comboCount);
+            }
+        }
+
+        static void AssertBridgeRoutes(BoxCollider2D[] boxes, SpriteRenderer[] art)
+        {
+            var terrain = boxes.Where(b => b.enabled && !b.isTrigger && b.gameObject.activeInHierarchy &&
+                (b.gameObject.layer == 10 || b.gameObject.layer == 11)).ToArray();
+            BoxCollider2D Surface(float left, float right, float top) =>
+                terrain.Single(b => Mathf.Abs(b.bounds.min.x - left) < .01f &&
+                                    Mathf.Abs(b.bounds.max.x - right) < .01f &&
+                                    Mathf.Abs(b.bounds.max.y - top) < .01f);
+            void OneWay(BoxCollider2D box)
+            {
+                Assert.AreEqual(11, box.gameObject.layer);
+                Assert.AreEqual("OneWayPlatform", LayerMask.LayerToName(box.gameObject.layer));
+                Assert.IsTrue(box.usedByEffector);
+                var platform = box.GetComponent<PlatformEffector2D>();
+                Assert.IsTrue(platform && platform.enabled && platform.useOneWay);
+                Assert.AreEqual(160f, platform.surfaceArc);
+            }
+            Assert.AreEqual(10, Surface(36, 135, -3).gameObject.layer);
+            OneWay(Surface(36, 135, 0));
+            OneWay(Surface(244, 256, 3));
+            Assert.IsNotNull(typeof(HeroMovementController).GetMethod("RestorePlatformCollision",
+                BindingFlags.Instance | BindingFlags.NonPublic), "Mid-stair drop recovery requires this movement hook");
+            foreach (int x in new[] { 44, 72, 104, 128, 246 })
+            {
+                float bottom = x == 246 ? 0 : -3;
+                CollectionAssert.Contains(CampaignField.StairFeet, new Vector2(x, bottom));
+                OneWay(Surface(x - 2, x + 2, bottom + 1.5f));
+                Assert.IsFalse(terrain.Any(b => b.gameObject.layer == 10 && b.bounds.min.x < x + 1.6f &&
+                    b.bounds.max.x > x - 1.6f && b.bounds.max.y > bottom + .01f &&
+                    b.bounds.min.y < bottom + 3), $"Blocked ascent at {x}");
+                Assert.IsTrue(art.Any(v => v.sprite && v.sprite.name == "PROP_IronBridgeV7_IronStair" &&
+                    v.sortingLayerName == "PlayBack" && Mathf.Abs(v.bounds.center.x - x) < .01f &&
+                    Mathf.Abs(v.bounds.min.y - bottom) < .01f && Mathf.Abs(v.bounds.max.y - bottom - 3) < .01f),
+                    $"Missing stair at {x}");
+            }
+        }
+
         [TestCase("Era4_LaHayeSainte")]
         [TestCase("Era4_IronBridgeTrench")]
         [TestCase("Era4_Boss_Waterloo")]
@@ -354,19 +420,42 @@ namespace EpochOfWar.Tests.EditMode
                 }
                 var renderers = All<SpriteRenderer>();
                 var required = stage.Contains("Haye")
-                    ? new[] { "BG2_Farm_OrchardWalls", "BG2_Farm_Zone2_Courtyard", "BG2_Farm_Zone3_Breach" }
+                    ? new[] { "BG2_Farm_OrchardWalls", "BG2_Farm_Zone2_Courtyard", "BG2_Farm_Zone3_Breach",
+                        "BG2_FarmV7_FortressCourtyard", "PROP_FarmV7_StoneGateway", "PROP_FarmV7_StoneWell",
+                        "PROP_IronBridgeV7_GasLamp", "PROP_WaterlooV7_OakEagleBanner", "PROP_WaterlooV7_SandbagBunker",
+                        "PROP_WaterlooV7_AmmoCaisson", "PROP_WaterlooV7_SpikedPalisade" }
                     : stage.Contains("IronBridge")
-                        ? new[] { "BG2_IronBridge_DistantTruss", "BG2_IronBridge_Zone2_Foundry" }
-                        : new[] { "BG2_Waterloo_RidgeBattery", "BG2_Waterloo_ReverseSlope" };
+                        ? new[] { "BG2_IronBridge_DistantTruss", "BG2_IronBridge_Zone2_Foundry",
+                            "BG2_IronBridgeV7_ViaductFoundry", "PROP_IronBridgeV7_IronStair", "PROP_IronBridgeV7_GasLamp",
+                            "PROP_WaterlooV7_SandbagBunker", "PROP_WaterlooV7_AmmoCaisson", "PROP_WaterlooV7_SpikedPalisade" }
+                        : new[] { "BG2_Waterloo_RidgeBattery", "BG2_Waterloo_ReverseSlope",
+                            "BG2_WaterlooV7_SunkenRidge", "PROP_WaterlooV7_SandbagBunker", "PROP_WaterlooV7_AmmoCaisson",
+                            "PROP_WaterlooV7_SpikedPalisade", "PROP_WaterlooV7_OakEagleBanner" };
                 foreach (var key in required)
                     Assert.IsTrue(renderers.Any(r => r.sprite && r.sprite.name == key), key);
                 if (stage.Contains("Haye"))
+                {
+                    var lofts = All<BoxCollider2D>().Where(b =>
+                        b.name.StartsWith("TILE_Farm_") && b.bounds.max.y > .01f).ToArray();
+                    Assert.AreEqual(2, lofts.Count(b => Mathf.Abs(b.bounds.max.y - 3) < .01f));
+                    Assert.AreEqual(2, lofts.Count(b => Mathf.Abs(b.bounds.max.y - 1.5f) < .01f));
+                    foreach (var loft in lofts)
+                    {
+                        Assert.IsTrue(loft.usedByEffector);
+                        foreach (float edge in new[] { loft.bounds.min.x, loft.bounds.max.x })
+                            Assert.IsTrue(renderers.Any(v => v.name == "Timber support" &&
+                                Mathf.Abs(v.bounds.min.y) < .01f && v.bounds.max.y >= loft.bounds.max.y - .01f &&
+                                Mathf.Abs(v.bounds.center.x - edge) <= 3), $"Missing support at {edge}");
+                    }
                     foreach (var key in new[] { "WindmillBlades", "HaystackFire" })
                         Assert.IsTrue(All<AnimatedSpriteLoop2D>().Any(loop => loop.targetRenderer &&
                             loop.name.Contains(key) && loop.frames.Length == 8 && loop.framesPerSecond > 0), key);
+                }
                 Assert.IsTrue(renderers.Any(r => r.sharedMaterial && r.sharedMaterial.name == "MAT_QuantizedLitSprite"));
                 var sets = new SerializedObject(All<HeroWeaponMovesetLibrary>().Single()).FindProperty("animationSets");
-                Assert.GreaterOrEqual(sets.arraySize, 5);
+                AssertMelee(sets, "Polearm", "wep_e4_bayonet_musket", 30);
+                AssertMelee(sets, "Heavy", "wep_e3_zweihander", 24);
+                if (stage.Contains("IronBridge")) AssertBridgeRoutes(All<BoxCollider2D>(), renderers);
                 var gun = Enumerable.Range(0, sets.arraySize).Select(i => sets.GetArrayElementAtIndex(i))
                     .Single(p => p.FindPropertyRelative("weaponId").stringValue == "wep_e4_blunderbuss");
                 var shot = gun.FindPropertyRelative("rangedShotFrames").GetArrayElementAtIndex(0);
@@ -383,6 +472,10 @@ namespace EpochOfWar.Tests.EditMode
                 {
                     var ney = All<WaterlooBossController>().Single();
                     Assert.AreSame(ney, ney.flag.boss);
+                    Assert.AreEqual(2, ney.batteryFlashes.Length);
+                    Assert.IsTrue(ney.batteryFlashes.All(v => v && v.sortingLayerName == "PlayBack"));
+                    Assert.AreEqual(2, renderers.Count(v => v.name == "PROP_WaterlooV7_OakEagleBanner" &&
+                        v.sharedMaterial.name == "MAT_QuantizedBanner" && v.sortingLayerName == "PlayBack"));
                     Assert.AreEqual(5, ney.infantry.Length);
                     Assert.AreEqual(12, ney.infantryVolley.Length);
                     foreach (var clip in new[]{ney.idle, ney.walk, ney.stagger}) Assert.AreEqual(12, clip.Length);

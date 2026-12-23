@@ -14,6 +14,7 @@ namespace EpochOfWar.Core
     {
         public int schemaVersion = 1;
         public string stageId;
+        public string fieldInstance;
         public string lastCheckpointId;
         public float respawnX;
         public float respawnY;
@@ -38,10 +39,21 @@ namespace EpochOfWar.Core
 
         public CheckpointSaveService(string filePath = null)
         {
-            this.filePath = Path.GetFullPath(filePath ??
-                Path.Combine(Application.persistentDataPath, RunStateService.Active?.FieldActive==true ?
-                    "field_"+RunStateService.Active.State.fieldInstance.Replace("/", "_").Replace("\\", "_")+".json" : StageReview.Stage != null ? "review_" + StageReview.Stage + "_checkpoint.json" :
-                    GameDataLoader.UsesPreviewSave ? "epoch_of_war_preview_checkpoint.json" : "epoch_of_war_checkpoint.json"));
+            this.filePath = Path.GetFullPath(filePath ?? RunStateService.Active?.CheckpointPath ??
+                DefaultPath(GameDataLoader.UsesPreviewSave));
+        }
+
+        internal static string DefaultPath(bool preview) => Path.Combine(Application.persistentDataPath,
+            preview ? "epoch_of_war_preview_checkpoint.json" : "epoch_of_war_checkpoint.json");
+
+        internal static void Clear(string path)
+        {
+            try { new CheckpointSaveService(path).DeleteSave(); }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                error is NotSupportedException || error is SecurityException || error is ArgumentException)
+            {
+                Debug.LogWarning($"Could not clear checkpoint: {error.Message}");
+            }
         }
 
         public void Save(CheckpointSaveData data)

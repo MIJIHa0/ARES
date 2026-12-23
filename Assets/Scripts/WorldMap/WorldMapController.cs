@@ -1,4 +1,4 @@
-﻿#nullable disable
+#nullable disable
 
 using System;
 using System.Collections;
@@ -211,8 +211,44 @@ namespace EpochOfWar.WorldMap
             LocalizationService.OnLanguageChanged -= OnLanguageChanged;
         }
 
+        public const string FirstLaunchTutorialKey = "EpochOfWar.FirstLaunchTutorialSeen";
+
+        // WorldMap cannot reference Combat. Read only the legacy Ferry completion flag.
+        [Serializable]
+        private sealed class FerryCompletion { public bool finished; }
+
+        private static bool CompletedFerry()
+        {
+            string path = System.IO.Path.Combine(Application.isBatchMode ? Application.temporaryCachePath :
+                Application.persistentDataPath, "ferry_steps_v2.json");
+            try
+            {
+                return System.IO.File.Exists(path) &&
+                    JsonUtility.FromJson<FerryCompletion>(System.IO.File.ReadAllText(path))?.finished == true;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        private static bool ShouldStartTutorial(bool playing, bool started, string review, bool seen) =>
+            playing && !started && review == null && !seen;
+
         private void Start()
         {
+            if (ShouldStartTutorial(Application.isPlaying, CampaignShell.Started, StageReview.Stage,
+                PlayerPrefs.HasKey(FirstLaunchTutorialKey)))
+            {
+                bool completed = CompletedFerry();
+                PlayerPrefs.SetInt(FirstLaunchTutorialKey, 1);
+                PlayerPrefs.Save();
+                if (!completed)
+                {
+                    SceneManager.LoadScene("Tutorial_Ferry");
+                    return;
+                }
+            }
             RefreshAllVisuals();
             if(Application.isPlaying && !CampaignShell.Started && StageReview.Stage==null && runService.Data.Trial!=null)
                 TitleMenu();
@@ -585,7 +621,9 @@ namespace EpochOfWar.WorldMap
                 if(runService.State.pendingBattleSuspended){OpenInitialModalIfNeeded();return;}
                 var pending=runService.State.pendingBattleStageId;
                 if(!string.IsNullOrEmpty(pending)&&runService.HasPlayableCombatScene(pending)){
-                    SceneManager.LoadScene(runService.ResolveSceneNameForStageId(pending));return;
+                    if (PreparePendingEntry(runService.State))
+                        SceneManager.LoadScene(runService.ResolveSceneNameForStageId(pending));
+                    return;
                 }
                 OpenInitialModalIfNeeded();
             });
@@ -605,6 +643,22 @@ namespace EpochOfWar.WorldMap
             });
             Option("QuitGame","退出游戏","Quit",-240,()=>Application.Quit());
         }
+        // A saved broadcast can bypass LaunchBattleStage after a restart.
+        private bool PreparePendingEntry(RunStateData state)
+        {
+            try
+            {
+                runService.PrepareBattleEntry(state.pendingBattleStageId, state.pendingBattleNodeIndex,
+                    state.pendingBattleIsBoss, state.pendingBattleBonusGold);
+                return true;
+            }
+            catch (System.IO.IOException)
+            {
+                ShowToast(LocalizationService.Get("hud.toast.save_retry"), 2.8f);
+                return false;
+            }
+        }
+
         private void OpenInitialModalIfNeeded()
         {
             if (runService?.State == null)
@@ -621,7 +675,11 @@ namespace EpochOfWar.WorldMap
                     return;
                 string stageId = state.pendingBattleStageId;
                 if (runService.HasPlayableCombatScene(stageId))
+                {
+                    if (Application.isPlaying && !PreparePendingEntry(state))
+                        return;
                     OpenBattleBroadcastModal(stageId, state.pendingBattleNodeIndex, state.pendingBattleIsBoss, state.pendingBattleBonusGold);
+                }
                 else
                     OpenEra2StagePreviewModal(stageId, state.pendingBattleIsBoss, state.pendingBattleBonusGold);
             }

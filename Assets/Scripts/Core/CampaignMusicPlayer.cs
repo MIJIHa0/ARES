@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,12 +14,16 @@ namespace EpochOfWar.Core
         private static CampaignMusicPlayer instance;
 
         private AudioSource musicSource;
-        private Coroutine transition;
-        private string currentCue;
+        private Scene lastScene;
+        private string lastSceneName;
+        private AudioClip expectedClip;
+        private float targetVolume;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartMusic()
         {
+            if (instance)
+                return;
             var host = new GameObject("Campaign Music");
             DontDestroyOnLoad(host);
             host.AddComponent<CampaignMusicPlayer>();
@@ -54,91 +57,103 @@ namespace EpochOfWar.Core
         {
             if (instance && instance != this)
             {
-                Destroy(gameObject);
+                if (instance.gameObject != gameObject)
+                {
+                    SilenceSources();
+                    Destroy(gameObject);
+                }
+                else
+                    Destroy(this);
+                enabled = false;
                 return;
             }
 
             instance = this;
             DontDestroyOnLoad(gameObject);
-            musicSource = CreateMusicSource();
+            SilenceSources();
+            musicSource = GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
+            musicSource.enabled = true;
+            musicSource.loop = true;
+            musicSource.spatialBlend = 0f;
+            musicSource.priority = 160;
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
-            PlaySceneCue(SceneManager.GetActiveScene().name);
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            SyncScene(SceneManager.GetActiveScene());
+        }
+
+        private void SilenceSources()
+        {
+            foreach (var source in GetComponentsInChildren<AudioSource>(true))
+            {
+                source.playOnAwake = false;
+                source.Stop();
+                source.enabled = false;
+            }
         }
 
         private void OnDestroy()
         {
             if (instance != this)
                 return;
-
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            if (musicSource)
+                musicSource.Stop();
             instance = null;
         }
 
-        private AudioSource CreateMusicSource()
+        private void OnActiveSceneChanged(Scene previous, Scene next) => SyncScene(next);
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode) => SyncScene(SceneManager.GetActiveScene());
+
+        private void SyncScene(Scene scene)
         {
-            var source = gameObject.AddComponent<AudioSource>();
-            source.playOnAwake = false;
-            source.loop = true;
-            source.spatialBlend = 0f;
-            source.priority = 160;
-            source.volume = 0f;
-            return source;
+            lastScene = scene;
+            PlaySceneCue(scene.name);
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next) => PlaySceneCue(next.name);
+        private void Update()
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (active != lastScene)
+                SyncScene(active);
+            else if (musicSource.clip != expectedClip)
+                SwitchClip();
+
+            musicSource.volume = Mathf.MoveTowards(musicSource.volume, targetVolume,
+                targetVolume * Time.unscaledDeltaTime / (FadeSeconds * 0.5f));
+        }
 
         private void PlaySceneCue(string sceneName)
         {
-            string cue = GetCueResourcePath(sceneName);
-            if (cue == currentCue)
-                return;
-
-            var clip = cue == null ? null : Resources.Load<AudioClip>(cue);
-            if (cue != null && !clip)
-                Debug.LogWarning($"Music cue for {sceneName} is missing at Resources/{cue}.");
-
-            if (transition != null)
-                StopCoroutine(transition);
-
-            currentCue = cue;
-            float volume = sceneName switch
+            AudioListener.pause = false;
+            if (lastSceneName != sceneName)
             {
-                WorldMapScene => MapVolume,
-                "Era1_Boss_Cannae" or "Era2_Boss_Agincourt" or "Era3_Boss_StRomanus" or "Era4_Boss_Waterloo" => BossVolume,
-                _ => BattleVolume
-            };
-            transition = StartCoroutine(TransitionTo(clip, volume));
+                lastSceneName = sceneName;
+                string cue = GetCueResourcePath(sceneName);
+                expectedClip = cue == null ? null : Resources.Load<AudioClip>(cue);
+                if (cue != null && !expectedClip)
+                    Debug.LogWarning($"Music cue for {sceneName} is missing at Resources/{cue}.");
+
+                targetVolume = sceneName switch
+                {
+                    WorldMapScene => MapVolume,
+                    "Era1_Boss_Cannae" or "Era2_Boss_Agincourt" or "Era3_Boss_StRomanus" or "Era4_Boss_Waterloo" => BossVolume,
+                    _ => BattleVolume
+                };
+            }
+
+            if (musicSource.clip != expectedClip || (expectedClip && !musicSource.isPlaying))
+                SwitchClip();
         }
 
-        private IEnumerator TransitionTo(AudioClip clip, float targetVolume)
+        private void SwitchClip()
         {
-            float halfFade = FadeSeconds * 0.5f;
-            if (musicSource.isPlaying && musicSource.volume > 0f)
-            {
-                float startingVolume = musicSource.volume;
-                for (float elapsed = 0f; elapsed < halfFade; elapsed += Time.unscaledDeltaTime)
-                {
-                    musicSource.volume = Mathf.Lerp(startingVolume, 0f, elapsed / halfFade);
-                    yield return null;
-                }
-            }
-
             musicSource.Stop();
-            musicSource.clip = clip;
+            musicSource.clip = expectedClip;
             musicSource.volume = 0f;
-            if (clip)
-            {
+            if (expectedClip && Application.isPlaying)
                 musicSource.Play();
-                for (float elapsed = 0f; elapsed < halfFade; elapsed += Time.unscaledDeltaTime)
-                {
-                    musicSource.volume = Mathf.Lerp(0f, targetVolume, elapsed / halfFade);
-                    yield return null;
-                }
-
-                musicSource.volume = targetVolume;
-            }
-
-            transition = null;
         }
     }
 }

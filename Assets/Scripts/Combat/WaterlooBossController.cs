@@ -13,6 +13,7 @@ namespace EpochOfWar.Combat
         public HeroVitalsAndFervor hero;
         public Light2D storm;
         public Light2D[] batteries;
+        public SpriteRenderer[] batteryFlashes;
         public CampaignSwitch flag;
         public Transform[] earthworks;
         public Transform woodenCart;
@@ -357,7 +358,7 @@ namespace EpochOfWar.Combat
         {
             if (CampaignShell.Paused) return;
             CampaignField.Lightning(storm, .82f);
-            CampaignField.ArtilleryFlashes(batteries);
+            CampaignField.ArtilleryFlashes(batteries, batteryFlashes, effects?.muzzle);
             if (flashUntil > 0f && Time.time >= flashUntil) Flash(false);
             Advance(intro ? Time.unscaledDeltaTime : Time.deltaTime);
         }

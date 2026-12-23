@@ -11,7 +11,7 @@ using UnityEngine;
 namespace EpochOfWar.Editor
 {
     /// <summary>
-    /// Wires all 15 Era 4 Napoleonic Hero HiRes32 sprite sheets into HeroAnimatorDriver
+    /// Wires all Era 4 Napoleonic Hero HiRes32 sprite sheets into HeroAnimatorDriver
     /// and HeroWeaponMovesetLibrary so Era 4 scenes render 100% authentic Era 4 animations
     /// across all melee/ranged weapons and combat states with zero Byzantine flash.
     /// </summary>
@@ -69,7 +69,6 @@ namespace EpochOfWar.Editor
             Sprite[] saberJumpAtk = LoadHero("CHAR_Hero_E4_Saber_JumpAttack_12f_Sheet.png");
             Sprite[] saberCombo24 = LoadHero("CHAR_Hero_E4_Saber_Combo24_Sheet.png");
             Sprite[] saberAttack12 = LoadHero("CHAR_Hero_E4_Saber_Attack_12f_Sheet.png");
-            Sprite[] bayonetThrust = LoadHero("CHAR_Hero_E4_Bayonet_Thrust_12f_Sheet.png");
 
             Sprite[] flintlockShot = LoadHero("CHAR_Hero_E4_Flintlock_Shot_12f_Sheet.png");
             Sprite[] blunderbussShot = LoadHero("CHAR_Hero_E4_Blunderbuss_Shot_12f_Sheet.png");
@@ -81,7 +80,30 @@ namespace EpochOfWar.Editor
             Sprite[] callVolley = LoadHero("CHAR_Hero_E4_Common_CallVolley_12f_Sheet.png");
 
             Sprite[] primaryCombo = saberCombo24.Length > 0 ? saberCombo24 : saberAttack12;
-            Sprite[] bayonetCombo = bayonetThrust.Length > 0 ? bayonetThrust : primaryCombo;
+            WeaponAnimationSet Melee(string family, int count, float fps)
+            {
+                Sprite[] Clip(string suffix, int expected = 12)
+                {
+                    string file = $"CHAR_Hero_E4_{family}_{suffix}_Sheet.png";
+                    var frames = LoadHero(file);
+                    if (frames.Length != expected)
+                        throw new InvalidOperationException($"{file}: expected {expected} frames, got {frames.Length}");
+                    return frames;
+                }
+
+                return new WeaponAnimationSet
+                {
+                    motionFamily = family,
+                    idleFrames = Clip("Idle_12f"),
+                    runFrames = Clip("Run_12f"),
+                    jumpFrames = Clip("Jump_12f"),
+                    dashAttackFrames = Clip("DashAttack_12f"),
+                    jumpAttackFrames = Clip("JumpAttack_12f"),
+                    comboFrames = Clip($"Combo{count}", count),
+                    hurtFrames = hurt, deathFrames = death, igniteFrames = ignite,
+                    movesetFps = fps, comboFps = 18f
+                };
+            }
 
             if (driver != null)
             {
@@ -123,38 +145,8 @@ namespace EpochOfWar.Editor
                     movesetFps = 16f,
                     comboFps = 20f
                 },
-                new WeaponAnimationSet
-                {
-                    motionFamily = "Polearm",
-                    weaponId = string.Empty,
-                    idleFrames = saberIdle,
-                    runFrames = saberRun,
-                    jumpFrames = saberJump,
-                    dashAttackFrames = bayonetThrust.Length > 0 ? bayonetThrust : saberDash,
-                    jumpAttackFrames = saberJumpAtk,
-                    comboFrames = bayonetCombo,
-                    hurtFrames = hurt,
-                    deathFrames = death,
-                    igniteFrames = ignite,
-                    movesetFps = 16f,
-                    comboFps = 18f
-                },
-                new WeaponAnimationSet
-                {
-                    motionFamily = "Heavy",
-                    weaponId = string.Empty,
-                    idleFrames = saberIdle,
-                    runFrames = saberRun,
-                    jumpFrames = saberJump,
-                    dashAttackFrames = saberDash,
-                    jumpAttackFrames = saberJumpAtk,
-                    comboFrames = primaryCombo,
-                    hurtFrames = hurt,
-                    deathFrames = death,
-                    igniteFrames = ignite,
-                    movesetFps = 15f,
-                    comboFps = 18f
-                },
+                Melee("Polearm", 30, 16f),
+                Melee("Heavy", 24, 15f),
                 new WeaponAnimationSet
                 {
                     motionFamily = "Firearm",
@@ -184,15 +176,24 @@ namespace EpochOfWar.Editor
                 }
             };
 
+            // Reuse the same source clips when serializing explicit weapon aliases.
+            var bindings = sets.Select(s => (set: s, id: s.weaponId)).ToList();
+            void BindId(string family, string id) =>
+                bindings.Add((sets.Single(s => s.motionFamily == family && string.IsNullOrEmpty(s.weaponId)), id));
+            BindId("OneHand", "wep_e4_cavalry_saber");
+            BindId("Polearm", "wep_e4_bayonet_musket");
+            BindId("Heavy", "wep_e3_zweihander");
+            BindId("Firearm", "wep_e4_flintlock_pistol");
+
             var libSo = new SerializedObject(library);
             var setsProp = libSo.FindProperty("animationSets");
-            setsProp.arraySize = sets.Count;
-            for (int i = 0; i < sets.Count; i++)
+            setsProp.arraySize = bindings.Count;
+            for (int i = 0; i < bindings.Count; i++)
             {
                 SerializedProperty elem = setsProp.GetArrayElementAtIndex(i);
-                WeaponAnimationSet s = sets[i];
+                var (s, id) = bindings[i];
                 elem.FindPropertyRelative("motionFamily").stringValue = s.motionFamily ?? string.Empty;
-                elem.FindPropertyRelative("weaponId").stringValue = s.weaponId ?? string.Empty;
+                elem.FindPropertyRelative("weaponId").stringValue = id ?? string.Empty;
                 AssignSprites(elem.FindPropertyRelative("idleFrames"), s.idleFrames);
                 AssignSprites(elem.FindPropertyRelative("runFrames"), s.runFrames);
                 AssignSprites(elem.FindPropertyRelative("jumpFrames"), s.jumpFrames);

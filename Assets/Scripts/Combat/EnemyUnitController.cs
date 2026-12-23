@@ -152,7 +152,24 @@ namespace EpochOfWar.Combat
         internal Color StateTint => CurrentState == EnemyAiState.Windup ? normalTint * windupTint : normalTint;
         internal EnemyData AnimationData { get { EnsureInitialized(); return data; } }
         internal EnemyCombatRules CombatRules { get { EnsureInitialized(); return rules; } }
-        internal bool IsWalking => CurrentState == EnemyAiState.Patrol || CurrentState == EnemyAiState.Chase;
+        // Keep chase intent at a cliff, but reset the animator to idle when stopped.
+        internal bool IsWalking => (CurrentState == EnemyAiState.Patrol || CurrentState == EnemyAiState.Chase) &&
+            moving && (!body || Mathf.Abs(body.velocity.x) > 0.01f);
+        private bool moving;
+        private bool seesHero;
+
+        private void AlertAllies(double now)
+        {
+            foreach (var ally in FindObjectsByType<EnemyUnitController>(FindObjectsSortMode.None))
+            {
+                if (ally == this || !ally.isActiveAndEnabled || ally.gameObject.scene != gameObject.scene ||
+                    (ally.transform.position - transform.position).sqrMagnitude > 8f * 8f || !ally.IsAlive)
+                    continue;
+                if (!ally.playerTarget && playerTarget)
+                    ally.SetTarget(playerTarget);
+                ally.alertedUntil = now + HitAlertDurationSeconds;
+            }
+        }
         internal bool IsContactPose => nextContact > 0 &&
             CurrentMoveFrame == activeMoveRules.contactFrames[nextContact - 1] - 1;
 
@@ -167,7 +184,11 @@ namespace EpochOfWar.Combat
             CombatEventBus.OnHeroRespawned += ResetForRespawn;
         }
 
-        private void ResetForRespawn(string checkpointId, Vector3 position) => alertedUntil = double.NegativeInfinity;
+        private void ResetForRespawn(string checkpointId, Vector3 position)
+        {
+            alertedUntil = double.NegativeInfinity;
+            seesHero = false;
+        }
 
         private void Start()
         {
@@ -249,6 +270,7 @@ namespace EpochOfWar.Combat
             patrolRight = facingRight;
             recoilEndsAt = double.NegativeInfinity;
             alertedUntil = double.NegativeInfinity;
+            seesHero = false;
             nextRangedShotAt = double.NegativeInfinity;
             nextCavalryLungeAt = double.NegativeInfinity;
             cavalryLungeEndsAt = double.NegativeInfinity;
@@ -438,7 +460,12 @@ namespace EpochOfWar.Combat
                 float aggroRange = IsRanged ? rules.rangedAttackRange : rules.aggroRange;
                 if (IsSupport)
                     aggroRange += 4f;
-                if (now < alertedUntil || offset.sqrMagnitude <= aggroRange * aggroRange)
+                bool visible = offset.sqrMagnitude <= aggroRange * aggroRange ||
+                    (!IsRanged && Mathf.Abs(offset.y) <= 4.5f && Mathf.Abs(offset.x) < 14f);
+                if (visible && !seesHero)
+                    AlertAllies(now);
+                seesHero = visible;
+                if (now < alertedUntil || visible)
                 {
                     Chase(offset, now);
                     return;
@@ -966,14 +993,17 @@ namespace EpochOfWar.Combat
             // Probe one pixel beyond the leading edge and the next physics step.
             float pixel = 1f / PixelsPerUnit;
             Vector2 probe = new Vector2(bounds.center.x + sign * (bounds.extents.x + speed * Time.fixedDeltaTime + pixel),
-                bounds.min.y + pixel);
-            bool groundAhead = Physics2D.Raycast(probe, Vector2.down, 2f * pixel, groundMask).collider;
+                bounds.min.y + 0.18f);
+            // The fallback still tests the leading edge after the next physics step.
+            bool groundAhead = Physics2D.Raycast(probe, Vector2.down, 0.65f, groundMask).collider ||
+                Physics2D.Raycast(probe - Vector2.right * (sign * pixel), Vector2.down, 0.65f, groundMask).collider;
             SetHorizontalSpeed(groundAhead ? sign * speed : 0f);
             return groundAhead;
         }
 
         private void SetHorizontalSpeed(float speed)
         {
+            moving = Mathf.Abs(speed) > 0.01f;
             if (body)
             {
                 Vector2 velocity = body.velocity;
@@ -1067,6 +1097,7 @@ namespace EpochOfWar.Combat
                 alertedUntil = now + HitAlertDurationSeconds;
                 if (!playerTarget && attacker)
                     SetTarget(attacker.transform);
+                AlertAllies(now);
                 float attackerOffsetX = attacker ? attacker.transform.position.x - transform.position.x : -payload.Direction.x;
                 if (attackerOffsetX != 0f)
                     SetFacing(attackerOffsetX > 0f);

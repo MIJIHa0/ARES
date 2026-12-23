@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using EpochOfWar.Combat.Modular;
 using EpochOfWar.Combat.OrleansV2;
 using EpochOfWar.Core;
@@ -22,12 +22,14 @@ namespace EpochOfWar.Combat
         {
             public Image Fill;
             public Image Trail;
-            public float Ratio = 1f;
+            public float Ratio = -1f;
             public float TrailRatio = 1f;
             public float HoldUntil;
 
             public void UpdateFill(float ratio)
             {
+                if (Ratio < 0f)
+                    TrailRatio = ratio;
                 if (ratio < Ratio)
                     HoldUntil = Time.unscaledTime + 0.22f;
                 if (ratio >= TrailRatio)
@@ -177,8 +179,6 @@ namespace EpochOfWar.Combat
         public EnemyUnitController TrackedElite => elite;
         GameObject pauseSheet, optionsSheet;
         private readonly Dictionary<string, Text> pauseLabels = new Dictionary<string, Text>();
-        Text goal;
-        SiegeProgress siege;
         CampaignField field;
         private bool managedByFerry;
         private RectTransform toastNotificationRect;
@@ -265,6 +265,8 @@ namespace EpochOfWar.Combat
 
         private void OnDestroy()
         {
+            if (Application.isPlaying)
+                AudioListener.pause = false;
             if (!languageToggle || languageToggle.transform.IsChildOf(transform))
                 return;
             if (Application.isPlaying)
@@ -299,7 +301,6 @@ namespace EpochOfWar.Combat
         private void Start()
         {
             field=FindObjectOfType<CampaignField>();
-            siege=FindObjectOfType<SiegeProgress>();
             managedByFerry = FindObjectOfType<FerryDirector>() != null;
             if (managedByFerry && toastNotificationRect)
                 toastNotificationRect.anchoredPosition = new Vector2(60f, -196f);
@@ -370,17 +371,6 @@ namespace EpochOfWar.Combat
                 Time.timeScale = 0;
                 if (hero) UpdateHero();
                 return;
-            }
-            if (goal)
-            {
-                if (field)
-                    goal.text = (field.ProtectedNow ? (LocalizationService.IsEnglish ? "[Guard] " : "【掩护】 ") : "") + field.Objective();
-                else if (customBoss is WaterlooBossController waterlooBoss && waterlooBoss.IsAlive)
-                    goal.text = (waterlooBoss.IsHeroCovered ? (LocalizationService.IsEnglish ? "[Guard] " : "【掩护】 ") : "") + waterlooBoss.Objective();
-                else if (siege && siege.Active)
-                    goal.text = siege.Objective();
-                else
-                    goal.text = "";
             }
             float now = Time.unscaledTime;
             if (now >= nextScan)
@@ -986,7 +976,7 @@ namespace EpochOfWar.Combat
             string bossSubKey = stage == "agincourt" ? "boss.victory.era2.subtitle" : "boss.victory.subtitle";
             string headline = LocalizationService.Get(isBoss && !lateBossStage ? bossTitleKey : "battle.victory.title");
             victoryTitleLabel.text = string.IsNullOrEmpty(stageTitle) || (isBoss && !lateBossStage) ? headline : $"{stageTitle} · {headline}";
-            GameTypography.StyleEpicTitle(victoryTitleLabel, 32, Gold);
+            GameTypography.StyleEpicTitle(victoryTitleLabel, 30, Gold);
 
             victorySpoilsLabel.text = LocalizationService.Format("battle.victory.spoils", spoilsGold);
             GameTypography.StyleEpicTitle(victorySpoilsLabel, 25, Cream, bold: false);
@@ -1201,13 +1191,10 @@ namespace EpochOfWar.Combat
             BuildLanguageToggle(root);
 
             RectTransform notification = Mount(root, "Toast", new Vector2(0.5f, 1f),
-                new Vector2(managedByFerry ? 60f : 96f, managedByFerry ? -196f : -86f), new Vector2(840f, 54f), toastRibbon);
+                new Vector2(managedByFerry ? 60f : 96f, managedByFerry ? -196f : -86f), new Vector2(920f, 76f), toastRibbon);
             toastNotificationRect = notification;
-            toast = Label(notification, "Message", "", Vector2.zero, new Vector2(720f, 44f), 20);
-            toast.resizeTextForBestFit = true;
-            toast.resizeTextMinSize = 13;
-            toast.resizeTextMaxSize = 20;
-            toast.horizontalOverflow = HorizontalWrapMode.Wrap;
+            toast = Label(notification, "Message", "", Vector2.zero, new Vector2(800f, 62f), 19);
+            FitLabel(toast, 12, 19);
             notification.gameObject.SetActive(false);
 
             RectTransform sanctuaryRect = Mount(root, "Ares Sanctuary", Vector2.one * 0.5f,
@@ -1238,23 +1225,25 @@ namespace EpochOfWar.Combat
             victoryPanel = vRect.gameObject;
             if (!sanctuaryTablet)
                 Graphic(vRect, Obsidian);
-            victoryTitleLabel = Label(vRect, "Victory Title", "", new Vector2(0f, 118f), new Vector2(700f, 48f), 32);
+            victoryTitleLabel = Label(vRect, "Victory Title", "", new Vector2(0f, 102f), new Vector2(580f, 62f), 30);
             victoryTitleLabel.color = Gold;
-            victorySpoilsLabel = Label(vRect, "Victory Spoils", "", new Vector2(0f, 52f), new Vector2(660f, 38f), 25);
-            victorySmokeLabel = Label(vRect, "Victory Smoke", "", new Vector2(0f, 4f), new Vector2(660f, 46f), 21);
-            victorySmokeLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-            RectTransform retRow = Rect(vRect, "Return To Map Btn", Vector2.one * 0.5f, new Vector2(0f, -72f), new Vector2(380f, 56f));
+            victorySpoilsLabel = Label(vRect, "Victory Spoils", "", new Vector2(0f, 48f), new Vector2(580f, 36f), 25);
+            victorySmokeLabel = Label(vRect, "Victory Smoke", "", new Vector2(0f, 4f), new Vector2(580f, 44f), 21);
+            RectTransform retRow = Rect(vRect, "Return To Map Btn", Vector2.one * 0.5f, new Vector2(0f, -54f), new Vector2(380f, 56f));
             Image retImg = Graphic(retRow, toastRibbon ? Color.white : Bronze);
             retImg.sprite = toastRibbon;
             retImg.raycastTarget = true;
             var retBtn = retRow.gameObject.AddComponent<Button>();
             retBtn.targetGraphic = retImg;
             retBtn.onClick.AddListener(ReturnToWorldMapFromVictory);
-            victoryReturnLabel = Label(retRow, "Return Label", "", Vector2.zero, new Vector2(360f, 44f), 24);
-            victoryHintLabel = Label(vRect, "Continue Hint", "", new Vector2(0f, -124f), new Vector2(640f, 28f), 18);
+            victoryReturnLabel = Label(retRow, "Return Label", "", Vector2.zero, new Vector2(308f, 44f), 24);
+            victoryHintLabel = Label(vRect, "Continue Hint", "", new Vector2(0f, -104f), new Vector2(580f, 32f), 18);
+            FitLabel(victoryTitleLabel, 16, 30);
+            FitLabel(victorySpoilsLabel, 14, 25);
+            FitLabel(victorySmokeLabel, 12, 21);
+            FitLabel(victoryReturnLabel, 14, 24);
+            FitLabel(victoryHintLabel, 12, 18);
             victoryPanel.SetActive(false);
-            goal=Label(root,"Field objective","",new Vector2(0,325),new Vector2(1120,44),22);
-            goal.color=Gold;goal.raycastTarget=false;
             var sheet=Mount(root,"Pause menu",Vector2.one*.5f,Vector2.zero,new Vector2(820,580),sanctuaryTablet);
             if (!sanctuaryTablet) Graphic(sheet, Obsidian);
             pauseSheet=sheet.gameObject;
@@ -1506,6 +1495,15 @@ namespace EpochOfWar.Combat
             return graphic;
         }
 
+        private static void FitLabel(Text label, int min, int max)
+        {
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = min;
+            label.resizeTextMaxSize = max;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
         private static Text Label(Transform parent, string name, string value, Vector2 position, Vector2 size, int fontSize)
         {
             RectTransform rect = Rect(parent, name, Vector2.one * 0.5f, position, size);
@@ -1551,7 +1549,7 @@ namespace EpochOfWar.Combat
             Graphic(trough, new Color32(58, 27, 32, 200));
             return new Bar
             {
-                Trail = trail ? FilledImage(trough, "Damage Trail", null, Color.white) : null,
+                Trail = trail ? FilledImage(trough, "Damage Trail", sprite, new Color32(205, 125, 80, 180)) : null,
                 Fill = FilledImage(trough, "Fill", sprite, sprite ? Color.white : tint)
             };
         }

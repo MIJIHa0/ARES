@@ -34,14 +34,28 @@ namespace EpochOfWar.Combat
 
         private void OnDisable() => CombatEventBus.OnHeroReady -= OnHeroReady;
 
+        private bool MatchesBattle(CheckpointSaveData save)
+        {
+            if (save == null || save.stageId != stageId)
+                return false;
+            var run = RunStateService.Active;
+            if (run == null)
+                return true;
+            var state = run.State;
+            return state != null && state.pendingBattleStageId == stageId && state.fieldScene == stageId &&
+                !string.IsNullOrEmpty(state.fieldInstance) && state.fieldInstance != state.settledInstance &&
+                (save.fieldInstance == state.fieldInstance ||
+                 (run.FieldActive && string.IsNullOrEmpty(save.fieldInstance))); // Legacy per-instance file.
+        }
+
         private void Start()
         {
             FindStageHero();
             var service = GetDefaultService();
-            if (service.TryLoad(out CheckpointSaveData save))
+            if (service.TryLoad(out CheckpointSaveData save) && MatchesBattle(save))
             {
                 SetLit(startLit || service.IsCheckpointLit(save, CheckpointId));
-                if (hero && save.stageId == stageId && save.lastCheckpointId == CheckpointId)
+                if (hero && save.lastCheckpointId == CheckpointId)
                     hero.ApplySaveData(save);
             }
         }
@@ -104,7 +118,8 @@ namespace EpochOfWar.Combat
 
             var service = saveService ?? GetDefaultService();
             service.TryLoad(out CheckpointSaveData previousSave);
-            var save = hero.ExportSaveData(stageId, previousSave?.litCheckpointIds);
+            var save = hero.ExportSaveData(stageId, MatchesBattle(previousSave) ? previousSave.litCheckpointIds : null);
+            save.fieldInstance = RunStateService.Active?.State?.fieldInstance;
             Vector3 position = transform.position;
             service.MarkCheckpointLit(save, CheckpointId, stageId, position);
             save.heroHp = save.heroMaxHp;
