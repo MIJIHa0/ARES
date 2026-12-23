@@ -455,15 +455,15 @@ namespace EpochOfWar.Editor
                     }
                     else if (bridge)
                     {
-                        if (x >= 260)
+                        if (x >= 340)
                         {
                             key = "BG2_IronBridge_Zone2_Foundry";
                             Depth("BG2_IronBridge_DistantTruss", -97, .30f);
                         }
-                        else if (x >= 100)
+                        else if (x >= 140)
                         {
                             key = "BG2_IronBridgeV7_ViaductFoundry";
-                            if (x >= 180)
+                            if (x >= 220)
                                 Depth("BG2_IronBridge_DistantTruss", -97, .28f);
                         }
                     }
