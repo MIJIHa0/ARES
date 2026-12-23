@@ -46,30 +46,30 @@ namespace EpochOfWar.Combat
         if (col) col.enabled = !door;
     }
 
-    void AnimateProps()
+    void AnimateProps(float now)
     {
         if (farm)
         {
             RefreshFence();
-            if (wave >= 3 && wave <= 5 && float.IsPositiveInfinity(flagStart)) flagStart = Time.time;
-            if (Time.time >= flagStart && signal && lowerFlag is { Length: > 0 })
-                CampaignEffects.Pose(signal, lowerFlag, Time.time - flagStart);
+            if (door && float.IsPositiveInfinity(flagStart)) flagStart = now;
+            if (now >= flagStart && signal && lowerFlag is { Length: > 0 })
+                CampaignEffects.Pose(signal, lowerFlag, now - flagStart);
             return;
         }
         if (!bridge) return;
         if (middleStart >= 0)
         {
-            float t = (Time.time - middleStart) / DropSeconds;
+            float t = (now - middleStart) / DropSeconds;
             CampaignEffects.Pose(middleLeaf, fallingBridge, t);
             if (t >= 1) FinishSpan(false);
         }
         if (lowering)
         {
-            float t = 1 - (settles - Time.time) / DropSeconds;
+            float t = 1 - (settles - now) / DropSeconds;
             CampaignEffects.Pose(lever, winch, t);
             CampaignEffects.Pose(finalLeaf, fallingBridge, t);
         }
-        if (cleared) CampaignEffects.Pose(signal, beacon, Mathf.Repeat(Time.time * 1.5f, 1));
+        if (cleared) CampaignEffects.Pose(signal, beacon, Mathf.Repeat(now * 1.5f, 1));
     }
     public Sprite[] warning,sightline;
     public SpriteRenderer stand;
@@ -78,8 +78,7 @@ namespace EpochOfWar.Combat
     CampaignFighter Commander=>fighters.First(a=>a.kind==5);
     bool phaseTwo,woodBroken;
     float cartStart,impact,nextImpact;
-    int batch;
-    bool waiting, door, lowering;
+    bool door, lowering;
     float settles;
     Sprite lockSprite;
     Vector3 originalFlag;
@@ -106,7 +105,6 @@ namespace EpochOfWar.Combat
     }
     public bool gate,bridge,farm;
     public int length;
-    int wave=-1;
     bool cleared,finished,cartMoving,used,dead,eliteDown,falling;
     Vector3 safe=new Vector3(6,.1f,0);
     RunStateService campaign;
@@ -207,9 +205,9 @@ namespace EpochOfWar.Combat
             var standSwitch = stand.GetComponent<CampaignSwitch>();
             if (standSwitch) standSwitch.enabled = true;
         }
-        if (!eliteDown && !waiting && group != null)
+        if (group != null)
             foreach (var a in group)
-                if (a) a.Restart();
+                if (a && (length == 40 || (a.IsAlive && (!eliteDown || a.wave != 5)))) a.Restart();
         if (length == 40)
         {
             used = phaseTwo = false;
@@ -257,7 +255,7 @@ namespace EpochOfWar.Combat
         if(wood)intact=wood.sprite;
         cartOriginX = cart ? cart.transform.position.x : 34f;
         fallCost=trial.fallDamage;
-        var active=RunStateService.Active;
+        var active = Application.isPlaying ? RunStateService.Active : null;
         if(active!=null && active.State?.pendingBattleStageId==gameObject.scene.name)
             campaign=active;
         eliteDown=campaign?.State.fieldEliteDown==true;
@@ -277,9 +275,12 @@ namespace EpochOfWar.Combat
         {
             FinishSpan(true);
         }
-        Next(campaign?.State.fieldWave??0,campaign?.State.fieldBatch??0,campaign?.State.fieldWaiting??false);
-        if (farm && wave >= 3 && wave <= 5) flagStart = Time.time - 1;
-        AnimateProps();
+        group = fighters;
+        foreach (var a in group)
+            if (a && (!eliteDown || a.wave != 5)) a.gameObject.SetActive(true);
+        if (farm && door) flagStart = Time.time - 1;
+        if (eliteDown) UnlockExit();
+        AnimateProps(Time.time);
         CombatEventBus.RaiseToast(LocalizationService.Get(gameObject.scene.name switch
         {
             "Era3_Boss_StRomanus" => "hud.objective.romanus",
@@ -288,9 +289,20 @@ namespace EpochOfWar.Combat
             _ => "hud.objective.waterloo"
         }));
     }
+    void UnlockExit()
+    {
+        lever.sprite = changed;
+        if (farm) cleared = true;
+    }
+
     public void Defeated(CampaignFighter unit)
     {
-        if(unit.wave==5)eliteDown=true;
+        if (unit.wave == 5)
+        {
+            eliteDown = true;
+            UnlockExit();
+            CombatEventBus.RaiseToast(farm ? "前方出口已开启 / Barn exit open!" : "F 放桥 / Lower bridge");
+        }
         if(unit.kind>=6){mark.enabled=false;if(campaign!=null)hero.SetVictorySafeState();}
         if(unit.kind==2)CancelVolley();
         if(campaign==null || unit.kind>=6)return;
@@ -304,17 +316,6 @@ namespace EpochOfWar.Combat
         campaign.Save();
     }
     CampaignFighter[] group;
-    int Limit=>campaign!=null && campaign.State.clearedMask==0?campaign.Data.Trial.waveSize:4;
-    void Next(int id,int offset=0,bool done=false)
-    {
-        wave=id;batch=offset;waiting=done;
-        group=fighters.Where(a=>a.wave==wave).Skip(batch).Take(Limit).ToArray();
-        if(campaign!=null){
-            campaign.State.fieldWave=id;campaign.State.fieldBatch=batch;campaign.State.fieldWaiting=done;
-            campaign.Save();
-        }
-        if(!done&&!eliteDown)foreach(var a in group)a.gameObject.SetActive(true);
-    }
     bool engaged;
     public float VolleyDelay(){
         float gap=0;
@@ -326,7 +327,7 @@ namespace EpochOfWar.Combat
         }
         return Mathf.Max(2.05f,gap/Mathf.Max(1,movement.BaseMoveSpeed)+.65f);
     }
-    public bool SafeStart=>length>40 && wave==0 && !engaged;
+    public bool SafeStart=>length>40 && !engaged;
     public void Engage()=>engaged=true;
     public bool ProtectedNow=>Protection(false);
     public string Objective(){
@@ -335,15 +336,15 @@ namespace EpochOfWar.Combat
             if(gate)return phaseTwo?(en?"Dodge rock shadows | F: counterweight":"避开落石阴影 · F 断配重"):(en?"Break guard or flank | F: counterweight":"破盾或绕背 · F 断配重");
             return phaseTwo?(en?"Dodge artillery, cut the flag":"避开炮击 · 砍断旗座"):(en?"Take cover on flag raise":"举旗时躲入土垒");
         }
-        if(SafeStart)return en?"Watch the tracer. Cross x12 to fight.":"观察齐射预警 · 越过 12 米线开始战斗";
+        if(SafeStart)return en?"Cross x12 to fight →":"越过 12 米线开始战斗 →";
         if(cleared)return en?"Exit on the right →":"出口在右侧 →";
         if(bridge && eliteDown)return lowering?(en?"Wait for bridge":"等待桥板落稳"):(en?"F: winch at 263":"前往 263 米绞盘按 F");
-        var foe=group?.FirstOrDefault(a=>a.isActiveAndEnabled && a.IsAlive);
-        if(foe)return (en?"Enemy ":"\u654c\u4eba ")+Mathf.RoundToInt(foe.transform.position.x)+"m "+(hero.transform.position.x>foe.transform.position.x?"\u2190":"\u2192");
-        if(farm && wave==2 && !door)return en?"Unlock rear door at 161 (F)":"后门上锁 · 161 米处按 F";
-        if (bridge && middleStart >= 0) return en ? "Wait for bridge" : "\u7b49\u5f85\u6865\u677f\u843d\u7a33";
-        if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf)return en?"F: sling at 175":"吊桥上锁 · 175 米吊索按 F";
-        if(farm && wave==2)return en?"← Return to courtyard":"← 折返中庭旗台";
+        if (farm && !door) return en ? "Unlock rear door at 161 (F)" : "后门上锁 · 161 米处按 F";
+        if (bridge && middleStart >= 0) return en ? "Wait for bridge" : "等待桥板落稳";
+        if (bridge && !transform.Find("Middle span").gameObject.activeSelf)
+            return en ? "F: sling at 175" : "吊桥上锁 · 175 米吊索按 F";
+        var elite = group?.FirstOrDefault(a => a.wave == 5 && a.isActiveAndEnabled && a.IsAlive);
+        if (elite) return (en ? "Defeat elite / " : "击败精英 · ") + Mathf.RoundToInt(elite.transform.position.x) + "m";
         return en?"Advance →":"继续向右 →";
     }
     public void CancelVolley()
@@ -494,16 +495,18 @@ namespace EpochOfWar.Combat
         if (effects != null) effects.Clear(this);
     }
 
-    void Update()
+    void Update() => Tick(Time.time);
+
+    void Tick(float now)
     {
         if(finished || Time.timeScale<=0)return;
         Lightning(storm, .82f);
-        AnimateProps();
+        AnimateProps(now);
         if(!hero.IsAlive){EndClimb();dead=true;mark.enabled=false;return;}
         if(dead){ dead=false; ResetOnRespawn(); }
         var pos=hero.transform.position;
         float x=pos.x;
-        if(!engaged && length>40 && wave==0 && x>=12){
+        if(!engaged && length>40 && x>=12){
             engaged=true;
             foreach(var unit in group)if(unit.IsAlive)unit.Cancel(.15f);
         }
@@ -526,59 +529,26 @@ namespace EpochOfWar.Combat
                 return;
             }
         }
-        if(!eliteDown && group.Any(a=>a.gameObject.activeSelf && a.IsAlive))return;
-        if(length>40 && !waiting && !eliteDown){
-            int after=batch+group.Length;
-            if(fighters.Count(a=>a.wave==wave)>after){Next(wave,after);return;}
-            Next(wave,batch,true);
-        }
-        if(farm && wave==2 && !door){
-            if(!used){CombatEventBus.RaiseToast("向右击开后门锁 / Break the rear lock");used=true;}return;
-        }
-        if(bridge && wave==2 && !transform.Find("Middle span").gameObject.activeSelf){
-            if (middleStart >= 0) return;
-            if(!used)CombatEventBus.RaiseToast("F 放下中段铁桥 / Lower the middle iron span");
-            used=true;
+        if (length == 40)
+        {
+            if (!group.Any(a => a.isActiveAndEnabled && a.IsAlive)) Complete(true);
             return;
         }
         if(lowering){
-            if(Time.time<settles)return;
+            if(now<settles)return;
             FinishSpan(true);
             if(campaign!=null){campaign.State.fieldSpan=true;campaign.Save();}
             if (IsIronBridge)
                 CombatEventBus.RaiseCombatSound(CombatSound.IronBridgeDrop);
             CombatEventBus.RaiseToast("前往出口 / Reach the exit");
         }
-        if(length==40){Complete(true);return;}
-        switch(wave)
-        {
-            case 0: if(x>=(farm?90:50)) Next(pos.y>(farm?1.5f:-1.5f)?1:11);break;
-            case 1: case 11: if(x>=(farm?109:136))Next(2);break;
-            case 2:
-                if(farm && x>102){if(!used)CombatEventBus.RaiseToast("返回中庭旗台 / Return to the courtyard");used=true;return;}
-                if(farm || x>=185)Next(3);break;
-            case 3: if (x >= (farm ? 174 : 215)) Next(4);break;
-            case 4: if(x>=220)Next(5);break;
-            case 5:
-                if(!cleared){
-                    lever.sprite=changed;
-                    if(bridge){
-                        if(!used)CombatEventBus.RaiseToast("F 放桥 / Lower bridge");
-                        used=true;
-                        return;
-                    }
-                    cleared=true;
-                    CombatEventBus.RaiseToast("前往出口 / Reach the exit");
-                }
-                if(x>=length-5)Complete(false);
-                break;
-        }
+        if (cleared && x >= (farm ? 253 : 273)) Complete(false);
     }
     void Complete(bool boss)
     {
         if(finished)return;
         finished=true;
-        var service=RunStateService.Active;
+        var service = Application.isPlaying ? RunStateService.Active : null;
         bool matches=service!=null && service.State?.pendingBattleStageId==gameObject.scene.name;
         int reward=service!=null && service.LateTrial
             ? service.TrialStageReward(gameObject.scene.name,boss)
@@ -590,7 +560,7 @@ namespace EpochOfWar.Combat
         var elite=fighters!=null?fighters.FirstOrDefault(f=>f && f.kind>=4):null;
         int kind=boss?6:(elite?elite.kind:0);
         CombatEventBus.RaiseEnemyKilled(FighterId(kind),boss || kind>=4,reward);
-        SceneManager.LoadScene("WorldMap_Main");
+        if (Application.isPlaying) SceneManager.LoadScene("WorldMap_Main");
     }
  }
 }

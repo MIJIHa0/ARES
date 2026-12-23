@@ -319,6 +319,23 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.AreEqual(160f, platform.surfaceArc);
             }
             Assert.AreEqual(10, Surface(36, 135, -3).gameObject.layer);
+            var girders = art.Where(v => v.sprite && v.sprite.name == "TILE_IronBridge_Deck" &&
+                v.sortingLayerName == "PlayBack" && v.sortingOrder == -12).OrderBy(v => v.bounds.min.x).ToArray();
+            int index = 0;
+            foreach (var (left, right) in new[] { (0, 36), (135, 178), (184, 266), (272, 280) })
+            {
+                float edge = left;
+                while (index < girders.Length && edge < right - .01f)
+                {
+                    var bounds = girders[index++].bounds;
+                    Assert.AreEqual(edge, bounds.min.x, .01f);
+                    Assert.AreEqual(-1.35f, bounds.max.y, .01f);
+                    Assert.LessOrEqual(bounds.min.y, -2.9f);
+                    edge = bounds.max.x;
+                }
+                Assert.AreEqual(right, edge, .01f);
+            }
+            Assert.AreEqual(girders.Length, index);
             OneWay(Surface(36, 135, 0));
             OneWay(Surface(244, 256, 3));
             Assert.IsNotNull(typeof(HeroMovementController).GetMethod("RestorePlatformCollision",
@@ -336,6 +353,189 @@ namespace EpochOfWar.Tests.EditMode
                     Mathf.Abs(v.bounds.min.y - bottom) < .01f && Mathf.Abs(v.bounds.max.y - bottom - 3) < .01f),
                     $"Missing stair at {x}");
             }
+        }
+
+        const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        static T[] SceneComponents<T>(Scene scene) where T : Component =>
+            scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+
+        static void Walkthrough(string stage, System.Action<Scene> run)
+        {
+            var setup = EditorSceneManager.GetSceneManagerSetup();
+            var scale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 1;
+                var scene = EditorSceneManager.OpenScene($"Assets/Scenes/{stage}.unity", OpenSceneMode.Single);
+                Physics2D.SyncTransforms();
+                run(scene);
+            }
+            finally
+            {
+                Time.timeScale = scale;
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
+        }
+
+        static void FieldCall(CampaignField field, string method, params object[] args) =>
+            typeof(CampaignField).GetMethod(method, PrivateInstance).Invoke(field, args);
+
+        static bool State(CampaignField field, string name) =>
+            (bool)typeof(CampaignField).GetField(name, PrivateInstance).GetValue(field);
+
+        static void MoveHero(CampaignField field, float x, float y = 0, float elapsed = 0)
+        {
+            field.hero.transform.position = new Vector3(x, y);
+            Physics2D.SyncTransforms();
+            FieldCall(field, "Tick", Time.time + elapsed);
+        }
+
+        static CampaignFighter StartField(CampaignField field, int kind, int x, int minimum)
+        {
+            FieldCall(field, "Start");
+            Assert.IsTrue(field.fighters.All(f => f.isActiveAndEnabled && f.IsAlive));
+            Assert.GreaterOrEqual(field.fighters.Count(f => f.kind < 4), minimum);
+            var elite = field.fighters.Single(f => f.wave == 5);
+            Assert.AreEqual(kind, elite.kind);
+            Assert.AreEqual(x, elite.transform.position.x);
+            Assert.IsFalse(State(field, "cleared"));
+            Assert.IsFalse(State(field, "finished"));
+            return elite;
+        }
+
+        static void KillElite(CampaignField field, CampaignFighter elite)
+        {
+            Assert.IsTrue(field.fighters.Any(f => f.wave == 0 && f.isActiveAndEnabled && f.IsAlive));
+            Assert.IsTrue(elite.isActiveAndEnabled && elite.IsAlive);
+            Assert.IsTrue(elite.ApplyDamage(Hit(elite.CurrentHp)).Killed);
+            Assert.IsTrue(State(field, "eliteDown"));
+        }
+
+        [Test]
+        public void EndToEndWalkthrough_LaHayeSainte_SkipsEarlyEnemy_OpensDoor_KillsBoss_AndCompletes()
+        {
+            Walkthrough("Era4_LaHayeSainte", scene =>
+            {
+                var field = SceneComponents<CampaignField>(scene).Single();
+                try
+                {
+                    var elite = StartField(field, 4, 244, 24);
+                    int Count(int left, int right) => field.fighters.Count(f =>
+                        f.transform.position.x >= left && f.transform.position.x <= right);
+                    Assert.AreEqual(6, Count(24, 72));
+                    Assert.AreEqual(11, Count(88, 158));
+                    Assert.AreEqual(9, Count(184, 234));
+                    MoveHero(field, 161);
+                    var door = SceneComponents<CampaignSwitch>(scene).Single(s => s.action == 4);
+                    var fence = field.eastFence.GetComponent<Collider2D>();
+                    Assert.IsTrue(fence.enabled);
+                    Assert.IsTrue(door.TriggerMechanism(MechanismTriggerKind.HeavyMelee,
+                        door.transform.position, Vector2.right, field.hero.gameObject));
+                    Assert.AreSame(door.released, door.GetComponent<SpriteRenderer>().sprite);
+                    Assert.IsFalse(fence.enabled);
+                    Assert.AreSame(field.fenceDown, field.eastFence.sprite);
+                    MoveHero(field, 244);
+                    Assert.IsFalse(State(field, "cleared"));
+                    KillElite(field, elite);
+                    Assert.IsTrue(State(field, "cleared"));
+                    Assert.AreSame(field.changed, field.lever.sprite);
+                    MoveHero(field, 252);
+                    Assert.IsFalse(State(field, "finished"));
+                    MoveHero(field, 256);
+                    Assert.IsTrue(State(field, "finished"));
+                }
+                finally { FieldCall(field, "OnDisable"); }
+            });
+        }
+
+        [Test]
+        public void EndToEndWalkthrough_IronBridge_TrenchAndUpperBothActive_DropsSpans_KillsBoss_AndCompletes()
+        {
+            Walkthrough("Era4_IronBridgeTrench", scene =>
+            {
+                var field = SceneComponents<CampaignField>(scene).Single();
+                try
+                {
+                    var elite = StartField(field, 5, 256, 26);
+                    var west = field.fighters.Where(f => f.transform.position.x < 135).ToArray();
+                    Assert.AreEqual(8, west.Count(f => f.transform.position.y >= -.5f));
+                    Assert.AreEqual(6, west.Count(f => f.transform.position.y <= -2.5f));
+                    var art = SceneComponents<SpriteRenderer>(scene);
+                    Assert.IsEmpty(art.Where(r => r.sprite && new[] { "SandbagBunker", "OakEagleBanner", "FarmV7" }
+                        .Any(key => r.sprite.name.Contains(key))));
+                    MoveHero(field, 72, -3);
+                    AssertBridgeRoutes(SceneComponents<BoxCollider2D>(scene), art);
+                    Assert.IsTrue(west.All(f => f.isActiveAndEnabled && f.IsAlive));
+                    MoveHero(field, 175);
+                    var switches = SceneComponents<CampaignSwitch>(scene);
+                    var sling = switches.Single(s => s.action == 2);
+                    var winch = switches.Single(s => s.action == 3);
+                    var middle = field.transform.Find("Middle span").gameObject;
+                    var final = field.transform.Find("Final span").gameObject;
+                    Assert.IsFalse(winch.IsShootableActive);
+                    Assert.IsTrue(sling.OnShotByHeroArrow(sling.transform.position, Vector2.right, field.hero.gameObject));
+                    MoveHero(field, 175, elapsed: .4f);
+                    Assert.IsFalse(middle.activeSelf);
+                    MoveHero(field, 175, elapsed: 1);
+                    Assert.IsTrue(middle.activeInHierarchy);
+                    Assert.IsFalse(field.middleLeaf.enabled);
+                    MoveHero(field, 256);
+                    KillElite(field, elite);
+                    Assert.IsFalse(State(field, "cleared"));
+                    MoveHero(field, 263);
+                    Assert.IsTrue(winch.IsShootableActive);
+                    Assert.AreSame(field.changed, field.lever.sprite);
+                    Assert.IsTrue(winch.TriggerMechanism(MechanismTriggerKind.HeavyMelee,
+                        winch.transform.position, Vector2.right, field.hero.gameObject));
+                    MoveHero(field, 263, elapsed: .4f);
+                    Assert.IsFalse(final.activeSelf);
+                    Assert.IsFalse(field.beaconGlow.activeSelf);
+                    MoveHero(field, 263, elapsed: 1);
+                    Assert.IsTrue(final.activeInHierarchy);
+                    Assert.IsFalse(field.finalLeaf.enabled);
+                    Assert.IsTrue(field.beaconGlow.activeInHierarchy);
+                    CollectionAssert.Contains(field.beacon, field.signal.sprite);
+                    Assert.IsTrue(State(field, "cleared"));
+                    MoveHero(field, 272);
+                    Assert.IsFalse(State(field, "finished"));
+                    MoveHero(field, 276);
+                    Assert.IsTrue(State(field, "finished"));
+                }
+                finally { FieldCall(field, "OnDisable"); }
+            });
+        }
+
+        [Test]
+        public void EndToEndWalkthrough_Waterloo_DefeatsMarshalNey_Cleanly()
+        {
+            Walkthrough("Era4_Boss_Waterloo", scene =>
+            {
+                var ney = SceneComponents<WaterlooBossController>(scene).Single();
+                try
+                {
+                    ney.ActivateBossFight();
+                    Assert.IsTrue(ney.IsAlive && ney.IsActive);
+                    Assert.AreEqual(1, ney.CurrentPhase);
+                    Assert.IsTrue(ney.ApplyDamage(Hit(ney.MaxHp / 2)).Applied);
+                    Assert.AreEqual(2, ney.CurrentPhase);
+                    Assert.AreSame(ney.flagDouble, ney.flag.GetComponent<SpriteRenderer>().sprite);
+                    Assert.IsTrue(ney.flag.TriggerMechanism(MechanismTriggerKind.HeavyMelee,
+                        ney.flag.transform.position, Vector2.right, ney.hero.gameObject));
+                    Assert.IsFalse(ney.CanCutFlag);
+                    Assert.AreSame(ney.flag.released, ney.flag.GetComponent<SpriteRenderer>().sprite);
+                    Advance(ney, .5f);
+                    Assert.AreEqual("Stagger", ney.ActionName);
+                    Assert.IsTrue(ney.ApplyDamage(Hit(ney.CurrentHp)).Killed);
+                    Assert.IsFalse(ney.IsAlive);
+                    Assert.AreEqual("Death", ney.ActionName);
+                    Assert.AreSame(ney.death[0], ney.GetComponent<SpriteRenderer>().sprite);
+                }
+                finally
+                {
+                    typeof(WaterlooBossController).GetMethod("OnDisable", PrivateInstance).Invoke(ney, null);
+                }
+            });
         }
 
         [TestCase("Era4_LaHayeSainte")]
@@ -427,7 +627,7 @@ namespace EpochOfWar.Tests.EditMode
                     : stage.Contains("IronBridge")
                         ? new[] { "BG2_IronBridge_DistantTruss", "BG2_IronBridge_Zone2_Foundry",
                             "BG2_IronBridgeV7_ViaductFoundry", "PROP_IronBridgeV7_IronStair", "PROP_IronBridgeV7_GasLamp",
-                            "PROP_WaterlooV7_SandbagBunker", "PROP_WaterlooV7_AmmoCaisson", "PROP_WaterlooV7_SpikedPalisade" }
+                            "PROP_IronBridge_SteamLamp", "PROP_IronBridge_SteelPlate", "PROP_IronBridge_BlastBarrier" }
                         : new[] { "BG2_Waterloo_RidgeBattery", "BG2_Waterloo_ReverseSlope",
                             "BG2_WaterlooV7_SunkenRidge", "PROP_WaterlooV7_SandbagBunker", "PROP_WaterlooV7_AmmoCaisson",
                             "PROP_WaterlooV7_SpikedPalisade", "PROP_WaterlooV7_OakEagleBanner" };

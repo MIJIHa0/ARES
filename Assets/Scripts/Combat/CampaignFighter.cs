@@ -438,6 +438,22 @@ namespace EpochOfWar.Combat
         }
     }
 
+    bool engaged;
+    bool WaitingForHero(float dx)
+    {
+        if (engaged) return false;
+        bool longRange = kind == Voltigeur || kind == Rocketeer || kind == 4 || kind == 5;
+        float dy = field.hero.transform.position.y - transform.position.y;
+        if (Mathf.Abs(dx) <= (longRange ? 21f : 17f) && Mathf.Abs(dy) <= (longRange ? 7.5f : 6.5f))
+        {
+            engaged = true;
+            return false;
+        }
+        art.flipX = dx < 0;
+        CampaignEffects.Pose(art, idle, Mathf.Repeat(Time.time, 1f));
+        return true;
+    }
+
     void Soldier(float dx){
         float now=Time.time;
         var hero=field.hero;
@@ -538,6 +554,7 @@ namespace EpochOfWar.Combat
     bool shooting;
     public void Setup(CampaignField owner,int hp,int power,float threshold)
     {
+        engaged = false;
         field=owner; MaxHp=CurrentHp=hp;damage=power;phase=threshold;
         art=GetComponent<SpriteRenderer>();box=GetComponent<BoxCollider2D>();
         spawn=transform.position;originY=spawn.y;
@@ -558,6 +575,7 @@ namespace EpochOfWar.Combat
     public DamageResult ApplyDamage(in DamagePayload p)
     {
         if(!IsAlive || !isActiveAndEnabled || !p.IsPlayerAttack || p.Amount<=0)return default;
+        engaged = true;
         if (field && field.SafeStart) field.Engage();
         if(kind==6 && move==Move.Windup && (field.hero.transform.position.x-transform.position.x)*direction>0){
             if(!p.GuardBreak)return new DamageResult(false,true,false,false,false,0);
@@ -619,6 +637,7 @@ namespace EpochOfWar.Combat
     }
     public void Restart()
     {
+        engaged = false;
         upper = second = followRush = skipVolley = struck = false;
         body.bodyType = RigidbodyType2D.Dynamic;
         body.velocity = Vector2.zero;
@@ -663,6 +682,7 @@ namespace EpochOfWar.Combat
             if(move==Move.Rest || move==Move.Stunned || move==Move.Approach)art.flipX=dx<0;
             Boss(dx);return;
         }
+        if (WaitingForHero(dx)) return;
         if (kind < 0)
         {
             Specialist(dx);

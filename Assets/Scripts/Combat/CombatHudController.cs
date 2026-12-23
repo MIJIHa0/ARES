@@ -186,12 +186,12 @@ namespace EpochOfWar.Combat
             agincourtBoss && agincourtBoss.IsAlive ? (float)agincourtBoss.CurrentHp / agincourtBoss.MaxHp :
             customBoss != null && customBoss.IsAlive ? (float)customBoss.CurrentHp / Mathf.Max(1, customBoss.MaxHp) :
             modularElite && modularElite.IsAlive ? (float)modularElite.CurrentHp / modularElite.MaxHp :
-            campaignElite && campaignElite.IsAlive ? (float)campaignElite.CurrentHp / campaignElite.MaxHp :
+            CampaignEliteVisible ? (float)campaignElite.CurrentHp / campaignElite.MaxHp :
             elite ? (float)elite.CurrentHp / elite.MaxHp : 0f;
         public bool BossPhaseTwo => cannaeBoss && cannaeBoss.IsAlive ? cannaeBoss.CurrentPhase == 2 :
             agincourtBoss && agincourtBoss.IsAlive ? agincourtBoss.CurrentPhase == 2 :
             customBoss != null && customBoss.IsAlive ? customBoss.CurrentPhase >= 2 :
-            campaignElite && campaignElite.IsAlive ? campaignElite.SecondPhase :
+            CampaignEliteVisible ? campaignElite.SecondPhase :
             elite && elite.IsAlive && elite.ElitePhase == 2;
         public bool IsSanctuaryOpenFor(AresStatueSavepoint statue) => sanctuary && sanctuary == statue;
 
@@ -486,8 +486,6 @@ namespace EpochOfWar.Combat
                 if (candidate.gameObject.scene != gameObject.scene || candidate.kind < 4 || !candidate.IsAlive)
                     continue;
 
-                if (candidate.kind < 6 && (candidate.transform.position - hero.transform.position).sqrMagnitude > 24f * 24f)
-                    continue;
 
                 campaignElite = candidate;
                 break;
@@ -693,6 +691,9 @@ namespace EpochOfWar.Combat
                 phaseBadgeLabel.text = LocalizationService.Get("hud.boss.phase_two");
         }
 
+        private bool CampaignEliteVisible => campaignElite && campaignElite.isActiveAndEnabled && campaignElite.IsAlive &&
+            (campaignElite.kind >= 6 || (hero && (campaignElite.transform.position - hero.transform.position).sqrMagnitude <= 24f * 24f));
+
         private void UpdateBoss()
         {
             if (cannaeBoss && cannaeBoss.IsAlive)
@@ -753,7 +754,7 @@ namespace EpochOfWar.Combat
             }
 
             shownCustomBoss = null;
-            if (campaignElite && campaignElite.IsAlive)
+            if (CampaignEliteVisible)
             {
                 bossPanel.SetActive(true);
                 poisePanel.SetActive(false);
@@ -1396,10 +1397,10 @@ namespace EpochOfWar.Combat
             if (rangedIcon) rangedIcon.preserveAspect = true;
             rangedFallback = Label(bow, "Bow", "", Vector2.zero, new Vector2(44f, 44f), 22);
             rangedFallback.enabled = !iconBow;
-            RectTransform ammoBadge = Rect(bow, "Arrow Badge", Vector2.one * 0.5f, new Vector2(20f, -20f), new Vector2(36f, 24f));
-            Graphic(ammoBadge, Bronze);
-            Graphic(Rect(ammoBadge, "Inset", Vector2.one * 0.5f, Vector2.zero, new Vector2(32f, 20f)), Obsidian);
-            ammoLabel = Label(ammoBadge, "Arrow Count", "", Vector2.zero, new Vector2(32f, 22f), 18);
+            ammoLabel = Label(bow, "Arrow Count", "", new Vector2(16f, -18f), new Vector2(24f, 20f), 18);
+            var outline = ammoLabel.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = Obsidian;
+            outline.effectDistance = new Vector2(1f, -1f);
 
             for (int i = 0; i < 2; i++)
             {

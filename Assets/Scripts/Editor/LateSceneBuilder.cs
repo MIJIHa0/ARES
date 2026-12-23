@@ -94,6 +94,15 @@ namespace EpochOfWar.Editor
             float height = oneWay ? .55f : size.y;
             view.transform.localScale = new Vector3(span / width, height / size.y, 1);
             view.transform.position = new Vector3(x + span / 2, y - view.sprite.bounds.max.y * height / size.y);
+            if (tile == "TILE_IronBridge_Deck" && !oneWay)
+            {
+                // Visual only. Extend the solid plates down to the skirt without closing either gap.
+                var girder = Art(tile, x + span / 2, 0, -12, root.transform);
+                girder.sortingLayerName = "PlayBack";
+                girder.color = new Color(.28f, .31f, .38f);
+                girder.transform.localScale = new Vector3(span / width, 1.6f / size.y, 1);
+                girder.transform.position = new Vector3(x + span / 2, -1.35f - girder.sprite.bounds.max.y * girder.transform.localScale.y);
+            }
             if (oneWay)
             {
                 view.sortingLayerName = "PlayBack";
@@ -381,14 +390,10 @@ namespace EpochOfWar.Editor
             foreach (int x in BridgeLamps) Back("IronBridgeV7_GasLamp", x);
             foreach (int x in new[] { 21, 58, 87, 108, 143, 172, 199, 250 }) Back("IronBridge_GantryArch", x);
             foreach (int x in new[] { 101, 124, 158, 192 }) Frame("IronBridge_ForeGirder", x);
-            foreach (int x in new[] { 114, 155 }) Back("WaterlooV7_AmmoCaisson", x);
-            foreach (int x in new[] { 205, 239, 259 }) Back("WaterlooV7_SpikedPalisade", x);
-            foreach (int x in new[] { 213, 253 }) Back("WaterlooV7_OakEagleBanner", x).sharedMaterial = sway;
-            Bunker(40);
-            Bunker(62, -3);
-            Bunker(112, -3);
-            Bunker(221);
-            Bunker(255);
+            foreach (int x in new[] { 40, 155, 221, 255 }) Back("IronBridge_SteelPlate", x);
+            foreach (int x in new[] { 62, 112 }) Back("IronBridge_BlastBarrier", x, -3);
+            foreach (int x in new[] { 114, 205, 239 }) Back("IronBridge_SteamLamp", x);
+            foreach (int x in new[] { 213, 253 }) Back("IronBridge_FlagStand_Up", x);
         }
         else
         {
@@ -450,13 +455,17 @@ namespace EpochOfWar.Editor
                     }
                     else if (bridge)
                     {
-                        if (x >= 180)
+                        if (x >= 260)
                         {
-                            key = "BG2_FarmV7_FortressCourtyard";
-                            Depth("BG2_IronBridge_DistantTruss", -97, .32f);
+                            key = "BG2_IronBridge_Zone2_Foundry";
+                            Depth("BG2_IronBridge_DistantTruss", -97, .30f);
                         }
                         else if (x >= 100)
-                            key = x < 140 ? "BG2_IronBridgeV7_ViaductFoundry" : "BG2_IronBridge_Zone2_Foundry";
+                        {
+                            key = "BG2_IronBridgeV7_ViaductFoundry";
+                            if (x >= 180)
+                                Depth("BG2_IronBridge_DistantTruss", -97, .28f);
+                        }
                     }
                     else
                     {
@@ -688,12 +697,12 @@ namespace EpochOfWar.Editor
                 Switch(Art("PROP_Farm_BackDoor_Locked",161,0),4,"PROP_Farm_BackDoor_Open");
                 Art("PROP_Farm_FlagDais",88,0);field.signal=Art("PROP_Farm_CourtyardFlag_Up",88,2);
                 field.lever=Art("PROP_Farm_BarnExitGate_Closed",255,0);field.changed=Frames("PROP_Farm_BarnExitGate_Open")[0];
-                Group(0,26,"01"); Group(0,53,"0");
-                Group(1,92,"002",3); Group(11,91,"113");
-                Group(2,121,"1S"); Group(2,145,"02");
-                Group(3,91,"20"); Group(3,111,"V");
-                Group(4,187,"1R"); Group(4,214,"3",3);
-                Group(5,242,"4");
+                Group(0,24,"01"); Group(1,43,"V2"); Group(1,68,"S0");
+                Group(1,88,"0V",3); Group(1,106,"R",3);
+                Group(2,92,"13"); Group(2,114,"S02"); Group(2,138,"10"); Group(2,158,"3");
+                Group(3,184,"S1"); Group(3,198,"03"); Group(3,206,"V",3);
+                Group(4,220,"R",3); Group(4,226,"130");
+                Group(5,244,"4");
             }else if(bridge){
                 Floor("TILE_IronBridge_Deck", 0, 36);
                 Floor("TILE_IronBridge_Deck", 36, 135, 0, oneWay: true);
@@ -741,13 +750,11 @@ namespace EpochOfWar.Editor
                 Switch(field.lever,3,"PROP_IronBridge_Winch_Ready");
                 field.signal=Art("PROP_IronBridge_ExitBeacon_Off",277,0);
                 field.changed=Frames("PROP_IronBridge_Winch_Ready")[0];
-                Group(0,24,"00");
-                Group(1,61,"01"); Group(1,82,"20");
-                Group(11,58,"11",-3); Group(11,90,"03",-3);
-                Group(2,151,"S0"); Group(2,164,"12");
-                Group(3,199,"11"); Group(3,218,"V");
-                Group(4,229,"03"); Group(4,248,"R",3);
-                Group(5,256,"5");
+                Group(0,24,"01"); Group(1,52,"20"); Group(1,81,"3S"); Group(1,124,"10");
+                Group(11,46,"1S",-3); Group(11,84,"03",-3); Group(11,122,"10",-3);
+                Group(2,142,"S0"); Group(2,155,"12"); Group(2,168,"V0");
+                Group(3,190,"01"); Group(3,210,"3S"); Group(4,232,"10");
+                Group(4,246,"VR",3); Group(5,256,"5");
                 field.stand=Art("PROP_IronBridge_FlagStand_Up",251,3,3);
                 Switch(field.stand,6,"PROP_IronBridge_FlagStand_Down");
             }else{
