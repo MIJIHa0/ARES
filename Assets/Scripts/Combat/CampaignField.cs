@@ -384,6 +384,7 @@ namespace EpochOfWar.Combat
     public bool TryBarrage()
     {
         if(mark.enabled || !phaseTwo || Time.time<nextImpact)return false;
+        AttackCue.ApplyStyle(mark, AttackCue.Style.Ring, 1, Color.white);
         mark.enabled=true;impact=Time.time+1.4f;
         mark.transform.position=new Vector3(Mathf.Clamp(hero.transform.position.x,2,38),.25f,0);
         return true;

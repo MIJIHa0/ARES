@@ -22,6 +22,33 @@ namespace EpochOfWar.Tests.EditMode
                 .Invoke(boss, new object[] { seconds });
 
         [Test]
+        public void SlimSightlineKeepsDamageEdgesAndCanSwitchToRing()
+        {
+            var owner = new GameObject("Cue owner");
+            try
+            {
+                var cue = new AttackCue();
+                owner.transform.localScale = new Vector3(2, 1, 1);
+                cue.Show(owner.transform, Frames("VFX/VFX_E4_GroundSightline_8f_Sheet", 8),
+                    12, .18f, 8, 2, left: true, style: AttackCue.Style.Sightline);
+                var view = owner.GetComponentInChildren<SpriteRenderer>();
+                Assert.AreEqual(8f, view.bounds.min.x, .001f);
+                Assert.AreEqual(16f, view.bounds.max.x, .001f);
+                Assert.IsTrue(cue.ContainsX(8) && cue.ContainsX(16));
+                Assert.AreEqual(.40f, view.transform.localScale.y);
+                Assert.AreEqual(.72f, view.color.a, .005f);
+
+                owner.transform.localScale = Vector3.one;
+                cue.Show(owner.transform, Frames("VFX/VFX_E4_ArtilleryRing_12f_Sheet", 12),
+                    12, .25f, 4, 2, style: AttackCue.Style.Ring);
+                Assert.AreEqual(new Vector3(.58f, .58f, 1), view.transform.localScale);
+                Assert.AreEqual(.72f, view.color.a, .005f);
+                Assert.IsTrue(cue.ContainsX(10) && cue.ContainsX(14));
+            }
+            finally { Object.DestroyImmediate(owner); }
+        }
+
+        [Test]
         public void FlagCutInterruptsOneOrderAndDeathClockVisitsEveryFrame()
         {
             var go = new GameObject("Flag order");
@@ -81,6 +108,90 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsFalse(boss.ApplyDamage(Hit(1)).Applied);
             }
             finally { Object.DestroyImmediate(go); }
+        }
+
+        [TestCase(1, 7.5f)]
+        [TestCase(2, 12f)]
+        public void NeyExecutesPistolVolleyAndCrossCleaveInAdditionToOrdersAndCharge(int phase, float distance)
+        {
+            var go = new GameObject("Ney cadence");
+            var target = new GameObject("Airborne duelist");
+            int shots = 0, light = 0, heavy = 0;
+            void Count(CombatSound sound)
+            {
+                if (sound == CombatSound.BowRelease) shots++;
+                if (sound == CombatSound.SwingLight) light++;
+                if (sound == CombatSound.SwingHeavy) heavy++;
+            }
+            CombatEventBus.OnCombatSound += Count;
+            try
+            {
+                go.transform.position = Vector3.right * 10;
+                target.transform.position = new Vector3(10 + distance, 4, 0);
+                var ney = go.AddComponent<WaterlooBossController>();
+                ney.hero = target.AddComponent<HeroVitalsAndFervor>();
+                ney.ActivateBossFight();
+                if (phase == 2) ney.ApplyDamage(Hit(ney.MaxHp / 2));
+                Assert.AreEqual(phase, ney.CurrentPhase);
+                void Step(float dt, string expected)
+                {
+                    Advance(ney, dt);
+                    Assert.AreEqual(expected, ney.ActionName);
+                }
+                void Pistol()
+                {
+                    Step(1, "PistolVolley");
+                    Step(.49f, "PistolVolley");
+                    Assert.AreEqual(0, shots);
+                    Step(.02f, "PistolVolley");
+                    Assert.AreEqual(1, shots);
+                    float gap = phase == 1 ? .26f : .22f;
+                    for (int i = 1; i <= phase; i++)
+                    {
+                        Step(gap - .02f, "PistolVolley");
+                        Assert.AreEqual(i, shots);
+                        Step(.02f, i == phase ? "Idle" : "PistolVolley");
+                        Assert.AreEqual(i + 1, shots);
+                    }
+                    Step(.1f, "Idle");
+                    Step(1, "Walk");
+                }
+                void Cleave()
+                {
+                    var body = go.GetComponent<Rigidbody2D>();
+                    float x = body.position.x;
+                    Step(1, "CrossCleave");
+                    Step(.44f, "CrossCleave");
+                    Assert.AreEqual(0, light);
+                    Step(.02f, "CrossCleave");
+                    Assert.AreEqual(1, light);
+                    Assert.AreEqual(x + 3.5f, body.position.x, .001f);
+                    Step(.35f, "CrossCleave");
+                    Assert.AreEqual(0, heavy);
+                    Step(.02f, "Idle");
+                    Assert.AreEqual(1, heavy);
+                    Assert.AreEqual(x + 6.5f, body.position.x, .001f);
+                    Step(.64f, "Idle");
+                    Step(.02f, "Walk");
+                }
+
+                Step(1, phase == 1 ? "SingleFlagOrder" : "DoubleFlagOrder");
+                Step(2.3f, "Idle");
+                Step(3, "Walk");
+                if (distance <= 7.5f) { Cleave(); Pistol(); }
+                else { Pistol(); Cleave(); }
+                Step(1, "Windup");
+                Step(1, "SaberCharge");
+                Step(1, "Walk");
+                Step(1, phase == 1 ? "SingleFlagOrder" : "DoubleFlagOrder");
+                Assert.AreEqual(ney.hero.MaxHp, ney.hero.CurrentHp);
+            }
+            finally
+            {
+                CombatEventBus.OnCombatSound -= Count;
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(target);
+            }
         }
 
         [Test]
@@ -677,6 +788,12 @@ namespace EpochOfWar.Tests.EditMode
                     Assert.AreEqual(2, renderers.Count(v => v.name == "PROP_WaterlooV7_OakEagleBanner" &&
                         v.sharedMaterial.name == "MAT_QuantizedBanner" && v.sortingLayerName == "PlayBack"));
                     Assert.AreEqual(5, ney.infantry.Length);
+                    Assert.IsTrue(ney.infantry.All(row => row && row.sortingLayerName == "PlayBack" && row.sortingOrder < -10));
+                    var backing = renderers.Single(v => v.name == "Waterloo earth backing");
+                    Assert.AreEqual("PlayBack", backing.sortingLayerName);
+                    Assert.AreEqual(-25, backing.sortingOrder);
+                    Assert.AreEqual(-.55f, backing.bounds.min.y, .001f);
+                    Assert.AreEqual(0f, backing.bounds.max.y, .001f);
                     Assert.AreEqual(12, ney.infantryVolley.Length);
                     foreach (var clip in new[]{ney.idle, ney.walk, ney.stagger}) Assert.AreEqual(12, clip.Length);
                     foreach (var clip in new[]{ney.singleFlagOrder, ney.doubleFlagOrder, ney.saberCharge, ney.death})

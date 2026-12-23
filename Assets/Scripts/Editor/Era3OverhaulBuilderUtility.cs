@@ -102,6 +102,12 @@ namespace EpochOfWar.Editor
         static void Upgrade(string path, bool port)
         {
             var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            ApplyUpgrade(scene, port);
+            if (!EditorSceneManager.SaveScene(scene)) throw new IOException(path);
+        }
+
+        internal static void ApplyUpgrade(UnityEngine.SceneManagement.Scene scene, bool port)
+        {
             // Deduplicate Global Light2Ds so URP 2D never emits duplicate global light errors
             var globals = Object.FindObjectsOfType<Light2D>(true)
                 .Where(l => l.lightType == Light2D.LightType.Global)
@@ -202,7 +208,6 @@ namespace EpochOfWar.Editor
                 if (!r.name.Contains("StoneCoverBlock")) r.color = Color.white;
                 if (r.sharedMaterial != Unlit) r.sharedMaterial = Lit;
             }
-            if (!EditorSceneManager.SaveScene(scene)) throw new IOException(path);
         }
 
         static Sprite WallProp(string name) => Single(WallArt + "PROP_ConstV2_" + name);
@@ -275,31 +280,40 @@ namespace EpochOfWar.Editor
 
         static void HarborArt(SiegeProgress siege, Transform parent)
         {
-            var shuttle = siege.GetComponentInChildren<HarborShuttle>(true);
-            foreach (var old in shuttle.GetComponentsInChildren<SpriteRenderer>(true))
-                Object.DestroyImmediate(old.gameObject);
-            var chain = Single("StageGoldenHorn/PROP_Horn_Drawbridge_Chain");
-            BuildFireship(siege, parent, chain);
-            // Two six-unit hulls share a two-unit overlap under the ten-unit riding surface.
-            foreach (int side in new[] { -1, 1 })
+            var scene = siege.gameObject.scene;
+            GoldenHornStageBuilderUtility.ClearFireshipApproach(scene);
+            foreach (var shuttle in siege.GetComponentsInChildren<HarborShuttle>(true))
+                Object.DestroyImmediate(shuttle.gameObject);
+            foreach (var child in siege.transform.Cast<Transform>().ToArray())
+                if (child.name == "Horn_Drawbridge_Chain")
+                    Object.DestroyImmediate(child.gameObject);
+
+            siege.spans = scene.GetRootGameObjects().SelectMany(go => go.GetComponentsInChildren<ShootableRopeDrawbridge>(true))
+                .OrderBy(span => span.transform.position.x).ToArray();
+            var anchors = siege.GetComponentsInChildren<SiegeLock>(true).OrderBy(a => a.transform.position.x).ToArray();
+            if (siege.spans.Length != 2 || anchors.Length != siege.spans.Length)
+                throw new InvalidDataException("Golden Horn needs two canal bridges and their anchors.");
+            for (int i = 0; i < siege.spans.Length; i++)
             {
-                Place(shuttle.transform, PortProp("ShuttleBarge"), side * 2, -1.375f, 2 + side).flipX = side > 0;
-                Place(shuttle.transform, chain, side * 4, 2, 0);
+                siege.spans[i].slot = i;
+                siege.spans[i].siege = siege;
+                anchors[i].bridge = siege.spans[i];
             }
+            BuildFireship(siege, parent, Single("StageGoldenHorn/PROP_Horn_Drawbridge_Chain"));
             foreach (var r in siege.GetComponentsInChildren<SpriteRenderer>(true))
             {
-                if (r.transform.parent == siege.transform && r.name == "Horn_Drawbridge_Chain")
-                {
-                    r.sprite = chain;
-                    r.transform.localRotation = Quaternion.Euler(0, 0, 90);
-                    r.transform.position = new Vector3(r.transform.position.x, shuttle.deck + 4);
-                }
                 if (r.name != "HornV2_CargoShip_Deck") continue;
                 r.transform.localScale = Vector3.one;
                 r.drawMode = SpriteDrawMode.Simple;
                 // Always derive the deck height from the collider, including on repeat builds.
                 var platform = r.transform.parent.GetComponent<BoxCollider2D>();
                 var p = platform.transform.TransformPoint(platform.offset + Vector2.up * (platform.size.y / 2));
+                if (p.x >= 88 && p.x <= 136)
+                {
+                    // The platform owns the collider, its child only draws the hull.
+                    Object.DestroyImmediate(platform.gameObject);
+                    continue;
+                }
                 if (p.y < 3)
                 {
                     r.sprite = PortProp("ShuttleBarge");
@@ -311,14 +325,9 @@ namespace EpochOfWar.Editor
                 r.transform.position = new Vector3(p.x, p.y - 1);
                 Place(parent, PortProp("CargoShip_HullLower"), p.x, p.y - 5, 0);
             }
-            // Grounded pylons anchoring the horizontal overhead shuttle chain at both ends
-            foreach (float px in new[] { 112f, 164f })
-            {
-                Place(parent, PortProp("DockHookBollard_Intact"), px, 5.0f, -3);
-                Place(parent, chain, px, 7.5f, -3);
-            }
             foreach (var span in siege.spans)
-                Place(parent, PortProp("DemoBuoy"), span.transform.parent.position.x + 8.75f, -.5f);
+                if (span.transform.parent.position.x > 136)
+                    Place(parent, PortProp("DemoBuoy"), span.transform.parent.position.x + 8.75f, -.5f);
         }
     }
 }

@@ -117,7 +117,12 @@ namespace EpochOfWar.Tests.EditMode
             Assert.GreaterOrEqual(shrines.Length, 2);
             Assert.AreEqual(0, Object.FindObjectsByType<ShootableRopeDrawbridge>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None).Length,
                 "Orléans V2 must NOT reuse the legacy twin 7.5u drawbridge template!");
-            Assert.GreaterOrEqual(Object.FindObjectsByType<PushableBatteringRam>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None).Length, 1);
+            var road = GameObject.Find("West Bridgehead & Causeway").GetComponent<BoxCollider2D>();
+            Assert.AreEqual(-10f, road.bounds.min.x, .001f);
+            Assert.AreEqual(96.4f, road.bounds.max.x, .001f);
+            Assert.IsFalse(Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Any(t => t.name is "RamBreachRampCollider" or "PROP_OrleansV2_BatteringRam"));
+            Assert.IsEmpty(Object.FindObjectsByType<PushableBatteringRam>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None));
             Assert.GreaterOrEqual(Object.FindObjectsByType<CollapsingBridgePlank>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None).Length, 4);
             Assert.GreaterOrEqual(Object.FindObjectsByType<BoilingOilSpoutHazard>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None).Length, 1);
             Assert.GreaterOrEqual(Object.FindObjectsByType<OrleansOilValveMechanism>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None).Length, 3);

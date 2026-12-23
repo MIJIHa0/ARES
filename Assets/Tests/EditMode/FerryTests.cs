@@ -162,7 +162,10 @@ namespace EpochOfWar.Tests.EditMode
                     var crewSo=new SerializedObject(crew);
                     var fire=crewSo.FindProperty("fireArrowFrames");
                     Assert.IsNotNull(fire);
-                    Assert.Greater(fire.arraySize,0,"Trireme fireArrowFrames must be assigned");
+                    Assert.AreEqual(16, fire.arraySize);
+                    for (int i = 0; i < fire.arraySize; i++)
+                        Assert.AreEqual("Assets/Art/Era1/PropsAnim/VFX_FireArrow_16f_Sheet.png",
+                            AssetDatabase.GetAssetPath(fire.GetArrayElementAtIndex(i).objectReferenceValue));
                     Assert.IsNotNull(crewSo.FindProperty("arrowMaterial").objectReferenceValue,"Trireme arrowMaterial must be assigned");
                     Assert.IsNotNull(crewSo.FindProperty("crewRenderer").objectReferenceValue,"Trireme crewRenderer must be assigned");
                 }

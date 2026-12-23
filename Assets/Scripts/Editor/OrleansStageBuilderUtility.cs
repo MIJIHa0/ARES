@@ -587,16 +587,11 @@ namespace EpochOfWar.Editor
             };
             EditorUtility.SetDirty(director);
 
-            // Wire TheaterDirector for reactive Orléans V2 world milestones (ram breach, sluice gate, gate breach)
+            // Wire TheaterDirector for reactive Orléans V2 world milestones (sluice gate, gate breach)
             if (!go.TryGetComponent(out TheaterDirector theater))
                 theater = go.AddComponent<TheaterDirector>();
             theater.SetMilestonesForSetup(new[]
             {
-                new TheaterDirector.MilestoneBinding
-                {
-                    milestoneId = "orleans_ram_breach",
-                    cameraShakeStrength = 0.35f
-                },
                 new TheaterDirector.MilestoneBinding
                 {
                     milestoneId = "orleans_sluice_opened",
@@ -674,9 +669,6 @@ namespace EpochOfWar.Editor
 
         private sealed class StageLayout
         {
-            // Orléans V2 anti-homogenized bridge spans (10.6u Ram Breach > D_max=9.8u + Collapsing Planks!)
-            private const float RamBreachLeft = 81.0f;
-            private const float RamBreachRight = 91.6f;
             private const float CollapseStart = 96.4f;
             private const float CollapseEnd = 114.4f;
 
@@ -749,9 +741,7 @@ namespace EpochOfWar.Editor
             public void BuildRoutes()
             {
                 Transform terrain = Place(root, "Terrain");
-                // V5 Rain-Slicked Loire Stone Bridge spans (with Screen 3 Ram Breach & Collapsing Plank Chase!)
-                Ground(terrain, Road, "West Bridgehead & Causeway", -10.0f, RamBreachLeft, 0f);
-                Ground(terrain, Road, "Screen 3 Safe Pier", RamBreachRight, CollapseStart, 0f);
+                Ground(terrain, Road, "West Bridgehead & Causeway", -10.0f, CollapseStart, 0f);
                 Ground(terrain, Road, "Gatehouse & Tower Approach", CollapseEnd, 240.0f, 0f);
                 Ground(terrain, Road, "East Barbican Approach", 240.0f, 292.5f, 0f);
                 BastionGround(terrain, Bastion, "Barbican Step 1", 240.0f, 241.0f, 0.875f);
@@ -763,7 +753,7 @@ namespace EpochOfWar.Editor
 
                 Sprite px = AssetDatabase.LoadAssetAtPath<Sprite>(PixelArt);
 
-                // === SCREEN 1 (0..40): West Bridgehead, Ares Shrine #1 & Pushable Battering Ram ===
+                // === SCREEN 1 (0..40): West Bridgehead, Ares Shrine #1 ===
                 Transform s1 = screens[0];
                 Transform westGate = Prop(s1, "PROP_OrleansV2_OilGatehouse", 7.5f);
                 FireLightOnly(westGate, -1.6f, 2.5f, 2.8f, 6.8f);
@@ -772,17 +762,6 @@ namespace EpochOfWar.Editor
                 Shrine(s1, "ShrineAres_Orleans_Start", 16.0f);
                 Quiver(s1, 1, 20.2f, 0f);
                 Prop(s1, "PROP_OrleansV2_StoneShrineArch", 34.0f, 0f);
-
-                // Pushable Battering Ram (brisk ~21.8u push from S2 into the un-jumpable 10.6u S3 breach!)
-                Transform ramBridge = Place(screens[2], "RamBreachRampCollider", (RamBreachLeft + RamBreachRight) * 0.5f, -0.15f);
-                Box(ramBridge, GroundLayer, new Vector2(RamBreachRight - RamBreachLeft + 0.6f, 0.35f));
-                ramBridge.gameObject.SetActive(false);
-                Transform ram = Place(screens[1], "PROP_OrleansV2_BatteringRam", 64.0f, 0f);
-                Renderer(ram, Art("PROP_OrleansV2_BatteringRam").FirstOrDefault(), lit, "Play", 3);
-                Box(ram, LayerMask.NameToLayer("Default"), new Vector2(6.5f, 2.8f)).isTrigger = true;
-                var ramComp = ram.gameObject.AddComponent<PushableBatteringRam>();
-                ramComp.Configure(hero, 58.0f, (RamBreachLeft + RamBreachRight) * 0.5f - 0.5f, ramBridge.gameObject);
-                FireLightOnly(ram, -3.4f, 1.6f, 2.0f, 5.2f);
 
                 // === SCREEN 2 (40..80): Rain-Lashed Causeway + Overhead Chain Rail + Oil Cart Escort ===
                 Transform s2 = screens[1];
@@ -794,13 +773,13 @@ namespace EpochOfWar.Editor
                 AnimatedBonfire(Prop(s2, "LM_Orleans_PitchCauldron", 73.5f), 0.88f, 1.0f, 3.0f, 6.8f, 1.4f);
                 OverheadIronRail(s2, "S2_GrapplerRail", 49.0f, 64.0f, 6.275f);
 
-                // === SCREEN 3 (80..120): Ram Breach + Pier Caps + 4 Sequential Collapsing Bridge Planks Chase! ===
+                // === SCREEN 3 (80..120): 4 Sequential Collapsing Bridge Planks Chase! ===
                 Transform s3 = screens[2];
                 Transform s3Barricade = Prop(s3, "LM_Orleans_SiegeBarricade", 77.2f);
                 AnimatedBonfire(s3Barricade, 0.55f, 0.90f, 2.6f, 6.2f, 0.9f, -1);
                 // Clean broken stone pier end-caps eliminate mid-arch scissor cuts!
                 Sprite pierCap = Art("PROP_OrleansV2_StonePierCap").FirstOrDefault();
-                foreach (float capX in new[] { RamBreachLeft - 0.55f, RamBreachRight + 0.55f, CollapseStart - 0.55f, CollapseEnd + 0.55f })
+                foreach (float capX in new[] { CollapseStart - 0.55f, CollapseEnd + 0.55f })
                 {
                     Transform cap = Place(s3, $"BridgePierCap_{capX:0}", capX, 0f);
                     Renderer(cap, pierCap, lit, "Play", 2);
@@ -1053,7 +1032,7 @@ namespace EpochOfWar.Editor
 
             public void BuildEnemies()
             {
-                // Screen 1: Bridgehead ambush behind Pushable Battering Ram
+                // Screen 1: Bridgehead ambush
                 SpawnModular(1, "enm_e2_orl_bridge_sapper", OrleansV2EnemyArchetype.BridgeSapper, 0.04f, 32.5f);
                 SpawnModular(1, "enm_e2_orl_powder_porter", OrleansV2EnemyArchetype.PowderPorter, 0.04f, 37.5f);
 

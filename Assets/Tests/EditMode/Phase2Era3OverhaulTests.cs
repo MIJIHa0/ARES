@@ -211,7 +211,7 @@ namespace EpochOfWar.Tests.EditMode
                 Assert.IsFalse(siege.blast.enabled);
                 Restore();
                 Assert.IsFalse(gate.gameObject.activeSelf || latch.IsShootableActive);
-                Assert.IsTrue(Components<HarborShuttle>(scene).Single().isActiveAndEnabled);
+                Assert.IsEmpty(Components<HarborShuttle>(scene));
             }
             finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
         }
@@ -250,15 +250,16 @@ namespace EpochOfWar.Tests.EditMode
                 }
                 if (siege.port)
                 {
-                    var shuttle = Components<HarborShuttle>(scene).Single();
-                    var platform = shuttle.GetComponent<BoxCollider2D>();
-                    var hulls = shuttle.GetComponentsInChildren<SpriteRenderer>()
-                        .Where(r => r.sprite && r.sprite.name.Contains("ShuttleBarge")).ToArray();
-                    Assert.AreEqual(2, hulls.Length);
-                    Assert.AreEqual(-platform.size.x / 2, hulls.Min(r => r.transform.localPosition.x + r.sprite.bounds.min.x), .01f);
-                    Assert.AreEqual(platform.size.x / 2, hulls.Max(r => r.transform.localPosition.x + r.sprite.bounds.max.x), .01f);
-                    Assert.GreaterOrEqual(shuttle.GetComponentsInChildren<SpriteRenderer>()
-                        .Count(r => r.sprite && r.sprite.name.Contains("Chain")), 2);
+                    Assert.IsEmpty(Components<HarborShuttle>(scene));
+                    Assert.IsTrue(siege.ship.enabled && siege.mooringLock.IsShootableActive && siege.barricade.enabled);
+                    Assert.IsNotNull(new SerializedObject(siege.mooringLock).FindProperty("lantern").objectReferenceValue);
+                    Assert.AreEqual(102f, siege.ship.transform.position.x);
+                    Assert.AreEqual(105f, siege.mooringLock.transform.position.x);
+                    Assert.AreEqual(122f, siege.barricade.transform.position.x);
+                    Assert.IsFalse(Components<Transform>(scene).Any(t => t.name == "Horn_Drawbridge_Chain" ||
+                        (t.position.x >= 88 && t.position.x <= 136 &&
+                         (t.name is "Middle Jetty Overpass" or "HornV2_CargoShip_Deck" or "PROP_Horn_CraneTower_2Tier"
+                             or "PROP_HornV2_CargoShip_HullLower" or "Harbor Culverin" || t.name.StartsWith("Horn_WarGalley_")))));
                 }
             }
             finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }

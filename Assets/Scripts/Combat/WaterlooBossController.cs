@@ -8,7 +8,7 @@ namespace EpochOfWar.Combat
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(SpriteRenderer))]
     public sealed class WaterlooBossController : MonoBehaviour, IDamageable, INavalVolleyTarget, IBossEncounter
     {
-        enum Move { Idle, Walk, SingleFlagOrder, DoubleFlagOrder, Windup, SaberCharge, Stagger, Death }
+        enum Move { Idle, Walk, SingleFlagOrder, DoubleFlagOrder, PistolVolley, CrossCleave, Windup, SaberCharge, Stagger, Death }
 
         public HeroVitalsAndFervor hero;
         public Light2D storm;
@@ -30,6 +30,41 @@ namespace EpochOfWar.Combat
         float flashUntil;
         bool subscribed;
         const float SaberHitHeight = 2.2f;
+        const float PistolWindup = .50f, FirstSlash = .45f, SecondSlash = .82f;
+        SpriteRenderer weaponGlint;
+        int strikes, shots;
+        float shotInterval;
+        bool pistolPending, cleavePending;
+        float Recovery => rules.recoverSeconds * (CurrentPhase == 2 ? .75f : 1f);
+        Vector3 Muzzle => transform.position + new Vector3(facing * 1.25f, 1.55f, 0);
+
+        void PoseGlint()
+        {
+            bool pistol = move == Move.PistolVolley && elapsed < PistolWindup;
+            bool blade = move == Move.CrossCleave && elapsed < FirstSlash;
+            var frames = effects?.glint is { Length: > 0 } ? effects.glint : effects?.muzzle;
+            if ((!pistol && !blade) || frames == null || frames.Length == 0)
+            {
+                if (weaponGlint) weaponGlint.enabled = false;
+                return;
+            }
+            if (!weaponGlint)
+            {
+                weaponGlint = new GameObject("Ney weapon glint").AddComponent<SpriteRenderer>();
+                weaponGlint.transform.SetParent(transform, false);
+                weaponGlint.transform.localScale = new Vector3(.55f, .55f, 1);
+                weaponGlint.sortingLayerID = art.sortingLayerID;
+                weaponGlint.sortingOrder = art.sortingOrder + 1;
+                if (effects.unlit) weaponGlint.sharedMaterial = effects.unlit;
+            }
+            float progress = elapsed / (pistol ? PistolWindup : FirstSlash);
+            weaponGlint.enabled = true;
+            weaponGlint.flipX = facing < 0;
+            weaponGlint.transform.position = pistol ? Muzzle : Muzzle + Vector3.up;
+            Color gold = new Color(1, .82f, .32f);
+            weaponGlint.color = pistol ? gold : Color.Lerp(new Color(1, .12f, .08f), gold, progress);
+            CampaignEffects.Pose(weaponGlint, frames, progress);
+        }
 
         void RefreshProps()
         {
@@ -45,9 +80,9 @@ namespace EpochOfWar.Combat
             var frames = move switch
             {
                 Move.Walk => walk,
-                Move.SingleFlagOrder => singleFlagOrder,
+                Move.SingleFlagOrder or Move.PistolVolley => singleFlagOrder,
                 Move.DoubleFlagOrder => doubleFlagOrder,
-                Move.Windup or Move.SaberCharge => saberCharge,
+                Move.Windup or Move.SaberCharge or Move.CrossCleave => saberCharge,
                 Move.Stagger => stagger,
                 Move.Death => death,
                 _ => idle
@@ -57,6 +92,12 @@ namespace EpochOfWar.Combat
                 t = Mathf.Repeat(elapsed * 12 / Mathf.Max(1, frames?.Length ?? 0), 1);
             if (move == Move.Windup) t *= .25f;
             if (move == Move.SaberCharge) t = .25f + .75f * t;
+            if (move == Move.PistolVolley) t = .45f * Mathf.Clamp01(elapsed / PistolWindup);
+            if (move == Move.CrossCleave)
+                t = elapsed < FirstSlash ? .25f * elapsed / FirstSlash :
+                    elapsed < .65f ? Mathf.Lerp(.25f, .85f, (elapsed - FirstSlash) / .20f) :
+                    Mathf.Lerp(0, 1, (elapsed - .65f) / (SecondSlash - .65f));
+            PoseGlint();
             if (move == Move.Death && frames is { Length: > 0 }) art.sprite = frames[DeathFrame];
             else CampaignEffects.Pose(art, frames, t);
             if (infantry != null)
@@ -66,14 +107,14 @@ namespace EpochOfWar.Combat
         void SignalOrder(bool artillery)
         {
             int version = orderVersion;
-            effects.Play(this, artillery ? effects.dual : effects.single, transform.position + Vector3.up * 5,
-                duration, cancelled: () => orderVersion != version);
+            effects.Play(this, artillery ? effects.dual : effects.single, new Vector3(transform.position.x, BodyBounds.max.y + .35f),
+                duration, cancelled: () => orderVersion != version, style: AttackCue.Style.Flag);
             if (sightline is { Length: > 0 })
-                effects.Play(this, sightline, new Vector3(impactX, .25f, 0), duration,
-                    cancelled: () => orderVersion != version);
+                effects.Play(this, sightline, new Vector3(impactX, .18f, 0), duration,
+                    cancelled: () => orderVersion != version, style: AttackCue.Style.Sightline);
             if (artillery)
                 effects.Play(this, effects.ring, new Vector3(impactX, .25f, 0), duration,
-                    cancelled: () => orderVersion != version);
+                    cancelled: () => orderVersion != version, style: AttackCue.Style.Ring);
         }
 
         void Volley()
@@ -125,6 +166,7 @@ namespace EpochOfWar.Combat
         void OnDisable()
         {
             Unsubscribe();
+            if (weaponGlint) weaponGlint.enabled = false;
             if (effects != null) effects.Clear(this);
         }
         void OnDestroy() => Unsubscribe();
@@ -175,6 +217,8 @@ namespace EpochOfWar.Combat
             CurrentHp = MaxHp;
             CurrentPhase = 1;
             flagCut = dashNext = hit = retry = rewarded = false;
+            pistolPending = cleavePending = false;
+            DeathFrame = 0;
             volleyFired = false;
             cartHits = 0;
             orderVersion++;
@@ -237,6 +281,15 @@ namespace EpochOfWar.Combat
             move = next;
             elapsed = 0;
             duration = seconds;
+            strikes = shots = 0;
+            shotInterval = 0;
+            if (next == Move.PistolVolley)
+            {
+                shots = CurrentPhase == 2 ? 3 : 2;
+                shotInterval = CurrentPhase == 2 ? .22f : .26f;
+                duration = PistolWindup + (shots - 1) * shotInterval;
+            }
+            if (next == Move.CrossCleave) duration = SecondSlash;
             hit = false;
             volleyFired = false;
             if (art)
@@ -354,6 +407,47 @@ namespace EpochOfWar.Combat
                 Strike(Vector2.right * facing, data.attackDamage);
         }
 
+        void FirePistol(Vector2 target)
+        {
+            // Track distance on each shot, but never turn through a dash or aim up at a jump.
+            float distance = (target.x - Muzzle.x) * facing;
+            effects.Fire(this, Muzzle, Muzzle + Vector3.right * (facing * Mathf.Max(1f, distance)));
+            CombatEventBus.RaiseCombatSound(CombatSound.BowRelease);
+            if ((target.x - body.position.x) * facing >= 0 && target.y < 1.85f &&
+                !hero.IsHiddenBySmoke && !Covered(target))
+                Strike(Vector2.right * facing, data.attackDamage);
+        }
+
+        void Slash(Vector2 target, bool heavy)
+        {
+            Vector2 start = body.position;
+            float step = heavy ? 3f : 3.5f;
+            float reach = heavy ? 4.4f : 3.6f;
+            float x = Mathf.Clamp(start.x + facing * step, arenaMinX, arenaMaxX);
+            body.position = new Vector2(x, start.y);
+            var blade = new Vector3(x + facing * reach, start.y, 0);
+            effects.Play(this, effects.glint, new Vector3(x, start.y + (heavy ? 2.5f : 1.4f), 0),
+                .18f, blade + Vector3.up * (heavy ? .25f : 1.4f), left: facing < 0);
+            CombatEventBus.RaiseCombatSound(heavy ? CombatSound.SwingHeavy : CombatSound.SwingLight);
+            if (heavy) effects.Play(this, effects.stone, blade, .4f);
+            bool wave = heavy && CurrentPhase == 2;
+            if (wave) effects.Impact(this, new Vector3(x + facing * 5.2f, start.y, 0));
+
+            // Sweep the step too. The blade and its shockwave share one hit.
+            float ahead = (target.x - x) * facing;
+            bool inBlade = (target.x - start.x) * facing >= 0 && ahead <= reach &&
+                Mathf.Abs(target.y - start.y) < SaberHitHeight;
+            if (inBlade || (wave && ahead >= 0 && ahead <= 6.2f &&
+                hero.TryGetComponent(out HeroMovementController movement) && movement.IsGrounded))
+                Strike(Vector2.right * facing, wave ? data.HeavyDamage : data.attackDamage);
+        }
+
+        void FinishOrder()
+        {
+            pistolPending = cleavePending = true;
+            Enter(Move.Idle, rules.rangedCooldownSeconds * (CurrentPhase == 2 ? .75f : 1f));
+        }
+
         void Update()
         {
             if (CampaignShell.Paused) return;
@@ -377,7 +471,7 @@ namespace EpochOfWar.Combat
             }
             Pose();
             if (!IsActive || intro) return;
-            if (move == Move.Stagger && elapsed >= duration) Enter(Move.Walk, rules.recoverSeconds);
+            if (move == Move.Stagger && elapsed >= duration) Enter(Move.Walk, Recovery);
             if (!hero) return;
             if (!hero.IsAlive)
             {
@@ -389,6 +483,27 @@ namespace EpochOfWar.Combat
 
             Vector2 target = hero.transform.position;
             float dx = target.x - body.position.x;
+            if (move == Move.PistolVolley)
+            {
+                while (strikes < shots && elapsed >= PistolWindup + strikes * shotInterval)
+                {
+                    strikes++;
+                    FirePistol(target);
+                }
+            }
+            if (move == Move.CrossCleave)
+            {
+                if (strikes == 0 && elapsed >= FirstSlash)
+                {
+                    strikes++;
+                    Slash(target, false);
+                }
+                if (strikes == 1 && elapsed >= SecondSlash)
+                {
+                    strikes++;
+                    Slash(target, true);
+                }
+            }
             if (move == Move.SaberCharge && !hit && Mathf.Abs(dx) < rules.heavyAttackRange &&
                 Mathf.Abs(target.y - body.position.y) < SaberHitHeight)
             {
@@ -406,6 +521,16 @@ namespace EpochOfWar.Combat
                 case Move.Walk:
                     facing = Mathf.Sign(dx);
                     if (dashNext) Enter(Move.Windup, rules.eliteGuardSeconds);
+                    else if (cleavePending && (!pistolPending || Mathf.Abs(dx) <= 7.5f))
+                    {
+                        cleavePending = false;
+                        Enter(Move.CrossCleave);
+                    }
+                    else if (pistolPending)
+                    {
+                        pistolPending = false;
+                        Enter(Move.PistolVolley);
+                    }
                     else
                     {
                         impactX = target.x;
@@ -415,8 +540,7 @@ namespace EpochOfWar.Combat
                     break;
                 case Move.SingleFlagOrder:
                     FireOrderVolley(target);
-                    dashNext = true;
-                    Enter(Move.Idle, rules.rangedCooldownSeconds);
+                    FinishOrder();
                     break;
                 case Move.DoubleFlagOrder:
                     if (!volleyFired)
@@ -427,15 +551,20 @@ namespace EpochOfWar.Combat
                     effects.Impact(this, new Vector3(impactX, 0, 0));
                     if (Mathf.Abs(target.x - impactX) < 2 && target.y < 2.5f)
                         Strike(Vector2.up, data.hazardDamage);
-                    dashNext = true;
-                    Enter(Move.Idle, rules.rangedCooldownSeconds);
+                    FinishOrder();
+                    break;
+                case Move.CrossCleave:
+                case Move.PistolVolley:
+                    dashNext = !cleavePending && !pistolPending;
+                    Enter(Move.Idle, move == Move.CrossCleave ? .65f : Recovery);
                     break;
                 case Move.Windup:
                     dashNext = false;
+                    cleavePending = pistolPending = false;
                     Enter(Move.SaberCharge, rules.cannae.cavalryLungeSeconds * 2);
                     break;
                 default:
-                    Enter(Move.Walk, rules.recoverSeconds);
+                    Enter(Move.Walk, Recovery);
                     break;
             }
         }

@@ -222,6 +222,16 @@ namespace EpochOfWar.Editor
     static void Waterloo(GameObject hero, Camera camera)
     {
         Floor("TILE_Waterloo_MudSlope",0,40,visualStart:-4f,visualEnd:46f);
+        var backing = Node("Waterloo earth backing", terrain, 21, -.275f).AddComponent<SpriteRenderer>();
+        backing.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Era1/StageGate2/FX_Pixel_Particle.png");
+        backing.sharedMaterial = unlit;
+        backing.sortingLayerName = "PlayBack";
+        backing.sortingOrder = -25;
+        backing.color = new Color(.20f, .14f, .10f);
+        var pixel = backing.sprite.bounds;
+        backing.transform.localScale = new Vector3(50f / pixel.size.x, .55f / pixel.size.y, 1);
+        backing.transform.position -= backing.transform.TransformVector(pixel.center);
+
         var go = Node("Marshal Ney", enemies, 26, 0);
         go.layer = 9;
         var ney = go.AddComponent<WaterlooBossController>();
@@ -263,7 +273,8 @@ namespace EpochOfWar.Editor
         ney.earthworks = new[]{11,33}.Select(x => Art("PROP_Waterloo_Earthwork",x,0).transform).ToArray();
         const string line = "PROP_Waterloo_BgInfantryLine_12f_Sheet";
         ney.infantryVolley = Frames(line);
-        ney.infantry = new[]{4,12,20,28,36}.Select(x => Art(line,x,2,-10)).ToArray();
+        ney.infantry = new[]{4,12,20,28,36}.Select(x => Art(line,x,2,-20)).ToArray();
+        foreach (var row in ney.infantry) row.sortingLayerName = "PlayBack";
         ney.woodenCart = Art("PROP_Farm_WoodenCart_Intact",20,0).transform;
         ney.cartIntact = ney.woodenCart.GetComponent<SpriteRenderer>().sprite;
         ney.cartCracked = Frames("PROP_Farm_WoodenCart_Cracked")[0];

@@ -14,7 +14,7 @@ namespace EpochOfWar.Editor
 {
     public static class OverhaulBatchRunner
     {
-        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v8";
+        private const string QaDir = @"C:\Users\Administrator\.gemini\antigravity\brain\17cb991d-b1ca-42be-b577-9acc0d77719c\qa_overhaul_v9";
 
         [MenuItem("Tools/EpochOfWar/Rebuild All Overhaul Scenes (Era2 Orleans + Era3 + Era4 + Ferry + WorldMap)")]
         public static void RebuildAllOverhaulScenes()
@@ -76,7 +76,7 @@ namespace EpochOfWar.Editor
 
             CaptureStage("Assets/Scenes/Era2_RainSiegeBridge.unity", new[]
             {
-                ("05_Era2_Orleans_ArchWater.png", 44f, 3.0f)
+                ("05_Era2_Orleans_NoRam.png", 84f, 3.0f)
             });
 
             CaptureStage("Assets/Scenes/Era3_TheodosianWalls.unity", new[]

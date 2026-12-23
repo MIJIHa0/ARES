@@ -529,7 +529,7 @@ namespace EpochOfWar.Editor
                     throw new InvalidOperationException("[Ferry] Missing PROP_Trireme_Galley sprite.");
                 Sprite[] crewIdle = Sheet("PROP_ShipArcherCrew_Idle_16f_Sheet");
                 Sprite[] crewVolley = Sheet("PROP_ShipArcherCrew_Volley_16f_Sheet");
-                Sprite[] crewFireArrows = Sheet("VFX_HostileFireArrow_8f_Sheet");
+                Sprite[] crewFireArrows = Sheet("VFX_FireArrow_16f_Sheet");
                 if (crewIdle.Length == 0 || crewVolley.Length == 0 || crewFireArrows.Length == 0)
                     throw new InvalidOperationException("[Ferry] Missing Trireme archer crew / fire arrow sheets.");
 

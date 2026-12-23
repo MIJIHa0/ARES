@@ -32,10 +32,11 @@ namespace EpochOfWar.Combat
     }
 
     internal void Play(MonoBehaviour owner, Sprite[] frames, Vector3 start, float duration,
-        Vector3? end = null, bool left = false, int order = 10, System.Func<bool> cancelled = null)
+        Vector3? end = null, bool left = false, int order = 10, System.Func<bool> cancelled = null,
+        AttackCue.Style style = AttackCue.Style.Default)
     {
         if (!Application.isPlaying || !owner || !owner.isActiveAndEnabled || frames == null || frames.Length == 0) return;
-        owner.StartCoroutine(Animate(owner, owner.transform, frames, start, duration, end, left, order, cancelled));
+        owner.StartCoroutine(Animate(owner, owner.transform, frames, start, duration, end, left, order, cancelled, style));
     }
 
     internal void Clear(MonoBehaviour owner)
@@ -69,7 +70,7 @@ namespace EpochOfWar.Combat
     }
 
     System.Collections.IEnumerator Animate(MonoBehaviour owner, Transform parent, Sprite[] frames, Vector3 start, float duration,
-        Vector3? end, bool left, int order, System.Func<bool> cancelled)
+        Vector3? end, bool left, int order, System.Func<bool> cancelled, AttackCue.Style style)
     {
         var view = new GameObject(frames[0].name).AddComponent<SpriteRenderer>();
         view.transform.SetParent(parent, false);
@@ -79,6 +80,7 @@ namespace EpochOfWar.Combat
         if (unlit) view.sharedMaterial = unlit;
         bool missile = frames == rocket && end.HasValue;
         bool arc = frames == grenade;
+        if (style != AttackCue.Style.Default) AttackCue.ApplyStyle(view, style, 1, Color.white);
         if (arc) view.transform.localScale = new Vector3(.42f, .42f, 1);
         if (frames == tracer && end.HasValue)
         {
@@ -210,7 +212,7 @@ namespace EpochOfWar.Combat
                 if(!emperor && !followRush){
                     followRush=true;
                     if(skipVolley){skipVolley=false;Rest(1.5f);break;}
-                    first.Show(transform,field.sightline,20,.25f,40,1.5f,direction<0);move=Move.Volley;until=now+1.5f;break;
+                    first.Show(transform,field.sightline,20,.18f,40,1.5f,direction<0, style: AttackCue.Style.Sightline);move=Move.Volley;until=now+1.5f;break;
                 }
                 followRush=false;
                 move=Move.Windup;until=now+(emperor?1.2f:.65f);
@@ -425,7 +427,7 @@ namespace EpochOfWar.Combat
         if (sniper)
         {
             first.Show(transform, field.sightline, body.position.x + direction * reach / 2,
-                originY + .25f, reach, duration, direction < 0);
+                originY + .18f, reach, duration, direction < 0, style: AttackCue.Style.Sightline);
             field.effects.Play(this, field.effects.glint, transform.position + new Vector3(direction * 1.45f, 1.05f),
                 duration, left: direction < 0, cancelled: () => version != cueVersion);
         }
@@ -433,7 +435,7 @@ namespace EpochOfWar.Combat
         {
             targetX = hero.transform.position.x;
             targetY = hero.transform.position.y;
-            first.Show(transform, field.warning, targetX, targetY + .25f, rules.heavyAttackRange * 2, duration);
+            first.Show(transform, field.warning, targetX, targetY + .25f, rules.heavyAttackRange * 2, duration, style: AttackCue.Style.Ring);
             launched = false;
         }
     }
@@ -471,7 +473,7 @@ namespace EpochOfWar.Combat
         }else if(shooting){
             if(pair && !extra.Visible && now>=secondTime-1.4f)
             {
-                extra.Show(transform,field.warning,secondX,originY+.25f,4,1.4f,false,9);
+                extra.Show(transform,field.warning,secondX,originY+.25f,4,1.4f,false,9, style: AttackCue.Style.Ring);
                 Throw(secondX);
             }
             first.Tick();extra.Tick();
@@ -514,11 +516,12 @@ namespace EpochOfWar.Combat
             {
                 int version = cueVersion;
                 field.effects.Play(this, SecondPhase ? field.effects.dual : field.effects.single,
-                    transform.position + Vector3.up * 4, windup - now, cancelled: () => version != cueVersion);
+                    new Vector3(transform.position.x, BodyBounds.max.y + .35f), windup - now,
+                    cancelled: () => version != cueVersion, style: AttackCue.Style.Flag);
             }
             if(grenade){
                 Throw(targetX);
-                first.Show(transform,field.warning,targetX,originY+.25f,4,1.4f);
+                first.Show(transform,field.warning,targetX,originY+.25f,4,1.4f, style: AttackCue.Style.Ring);
                 if(kind==4 && SecondPhase){
                     pair=true;secondTime=windup+.55f;
                     // Cluster toward the officer, leaving the opposite escape route clear.
@@ -526,9 +529,9 @@ namespace EpochOfWar.Combat
                 }
             }else if(kind==5){
                 lastOrder=now;upper=SecondPhase && !upper;
-                first.Show(transform,field.sightline,248,upper?3.25f:.25f,36,1.5f,dx<0);
+                first.Show(transform,field.sightline,248,upper?3.18f:.18f,36,1.5f,dx<0, style: AttackCue.Style.Sightline);
             }else if(ranged){
-                first.Show(transform,field.sightline,transform.position.x+direction*8,originY+.25f,16,1.5f,dx<0);
+                first.Show(transform,field.sightline,transform.position.x+direction*8,originY+.18f,16,1.5f,dx<0, style: AttackCue.Style.Sightline);
             }
         }
         art.flipX=(shooting || move==Move.Thrust)?direction<0:dx<0;

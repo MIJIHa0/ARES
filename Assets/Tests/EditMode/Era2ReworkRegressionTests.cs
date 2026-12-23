@@ -208,12 +208,8 @@ namespace EpochOfWar.Tests.EditMode
         {
             EditorSceneManager.OpenScene(OrleansStageBuilderUtility.Destination, OpenSceneMode.Single);
 
-            // S6 Barbican Shrine eliminates 113u runback; Ram breach is > D_max (9.80u); rain covers full 7x5=35 viewport tiles
+            // S6 Barbican Shrine eliminates 113u runback. Rain covers the full 7x5 viewport.
             Assert.IsNotNull(GameObject.Find("ShrineAres_Orleans_Barbican"), "Orleans S6 must have Barbican Ares Shrine inside StoneShrineArch.");
-            BoxCollider2D ramBridgeCol = Object.FindObjectsByType<BoxCollider2D>(FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None)
-                .FirstOrDefault(b => b.name == "RamBreachRampCollider");
-            Assert.IsNotNull(ramBridgeCol);
-            Assert.GreaterOrEqual(ramBridgeCol.size.x, 10.2f, "Orleans S3 ram breach must exceed Hero D_max (9.80u).");
             GameObject rainRoot = GameObject.Find("Orleans_RainCurtain");
             Assert.IsNotNull(rainRoot);
             Assert.AreEqual(35, rainRoot.transform.childCount, "Orleans rain curtain must be 7x5 (35 tiles) to prevent top/bottom viewport cutoff.");

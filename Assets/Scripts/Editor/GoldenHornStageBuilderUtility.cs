@@ -128,6 +128,10 @@ namespace EpochOfWar.Editor
             if (!moatKillZone.TryGetComponent<KillZoneRespawnHandler>(out _))
                 moatKillZone.AddComponent<KillZoneRespawnHandler>();
 
+            // Rebuilding the terrain replaces both drawbridges referenced by the V2 siege root.
+            if (scene.GetRootGameObjects().Any(go => go.GetComponent<SiegeProgress>()))
+                Era3OverhaulBuilderUtility.ApplyUpgrade(scene, true);
+
             if (!EditorSceneManager.SaveScene(scene))
                 throw new InvalidOperationException($"Could not save {Destination}.");
 
@@ -612,6 +616,29 @@ namespace EpochOfWar.Editor
                 property.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
         }
 
+        internal static void ClearFireshipApproach(Scene scene)
+        {
+            // Existing scenes also contain the original overpass and foreground boats.
+            var stage = scene.GetRootGameObjects().Single(go => go.name == GeneratedRoot);
+            foreach (var t in stage.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t || t.position.x < 88 || t.position.x > 136) continue;
+                if (t.name is "PROP_Horn_SeaPiles" or "PROP_Horn_CraneTower_2Tier" or "PROP_Horn_PierBridge"
+                    or "Middle Jetty Overpass" or "PROP_Horn_VenetianBanner" or "Harbor Culverin"
+                    or "LM_Horn_CargoCrates" or "LM_Horn_GreekFirePot" || t.name.StartsWith("Horn_WarGalley_"))
+                    Object.DestroyImmediate(t.gameObject);
+                else if (t.name == "ENM_E3_Horn_Bombardier_110")
+                    t.position = new Vector3(t.position.x, .04f, t.position.z);
+            }
+            var director = Object.FindObjectOfType<BattlefieldStageDirector>();
+            director.catapultAnchors = director.catapultAnchors.Where(anchor => anchor).ToArray();
+            director.flickeringBraziers = director.flickeringBraziers.Where(light => light).ToArray();
+            var relay = new SerializedObject(director.GetComponent<AlesiaRampartVolleyRelay>());
+            AssignTransforms(relay.FindProperty("trenchArcherSquads"),
+                stage.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Horn_WarGalley_")).ToArray());
+            relay.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         private static void AssignTransforms(SerializedProperty property, IReadOnlyList<Transform> transforms)
         {
             if (property == null) return;
@@ -738,24 +765,13 @@ namespace EpochOfWar.Editor
                 Platform(s2, "Screen 2 Pier Gangway", 48.0f, 81.0f, DeckY);
                 Quiver(s2, 2, 62.0f, DeckY);
 
-                // Screen 3: West 7.5u Flooded Canal + Chained Drawbridge + Shipyard Overpass
+                // Screen 3: West 7.5u Flooded Canal + Chained Drawbridge
                 Transform s3 = screens[2];
                 FireLightOnly(Prop(s3, "LM_Horn_CargoCrates", 83.2f), 0.2f, 1.15f, 2.6f, 6.2f);
-                PropFront(s3, Piles, 88.6f, StakesWaterY);
-                PropFront(s3, Piles, 98.9f, StakesWaterY);
-                const float islandTowerX = 102.5f;
-                const float eastTowerX = 119.5f;
-                CraneTower(s3, islandTowerX);
-                CraneTower(s3, eastTowerX);
-                Transform span = Prop(s3, BridgeSpan, (islandTowerX + eastTowerX) * 0.5f);
-                if (span.TryGetComponent(out SpriteRenderer bridgeArt) && bridgeArt.sprite)
-                    span.localScale = new Vector3((eastTowerX - islandTowerX) / bridgeArt.sprite.bounds.size.x, 1f, 1f);
-                Platform(s3, "Middle Jetty Overpass", 100.0f, 122.0f, DeckY);
                 ChainedDrawbridge(s3, "West Canal Drawbridge", WestCanalLeft, WestCanalRight, 0f);
 
                 // Screen 4: Raised Venetian Wharf Bastion (Symmetric 2-step ascent & descent) + Mid Ares Shrine
                 Transform s4 = screens[3];
-                Prop(s4, "PROP_Horn_VenetianBanner", 129.0f);
                 WharfGround(s4, Wharf, "Wharf Step Left 1", 136.5f, 138.0f, 0.875f);
                 WharfGround(s4, Wharf, "Wharf Step Left 2", 138.0f, 139.5f, 1.4375f);
                 WharfGround(s4, Wharf, "Venetian Wharf Bastion", 139.5f, 146.5f, 2.0f);
@@ -870,7 +886,7 @@ namespace EpochOfWar.Editor
             {
                 Transform harbor = Place(root, "Golden Horn War Galleys");
                 Sprite[] galleyFrames = Art("VFX_Horn_WarGalley_12f_Sheet");
-                float[] xs = { 26f, 66f, 93.75f, 134f, 178f, 231.25f };
+                float[] xs = { 26f, 66f, 178f, 231.25f };
                 var squads = new List<Transform>(xs.Length);
                 for (int i = 0; i < xs.Length; i++)
                 {
@@ -890,7 +906,7 @@ namespace EpochOfWar.Editor
             {
                 Transform group = Place(root, "Harbor Culverin Batteries");
                 Sprite idle = Art("PROP_Horn_SwivelCannon_Fire_12f_Sheet").FirstOrDefault();
-                return new[] { 42.5f, 124.5f, 159.2f, 238.4f }.Select(x =>
+                return new[] { 42.5f, 159.2f, 238.4f }.Select(x =>
                 {
                     Transform cannon = Place(group, "Harbor Culverin", x, 0f);
                     Renderer(cannon, idle, lit, "PlayBack", 0);
@@ -909,9 +925,9 @@ namespace EpochOfWar.Editor
                 Spawn(2, "enm_e3_horn_corsair_pike", 0.04f, 71.5f);
                 Spawn(2, "enm_e3_horn_bombardier", 3.30f, 54.5f, 74.5f);
 
-                // Screen 3: Continuous quay & elevated shipyard overpass defenders
+                // Screen 3: Quay defenders
                 Spawn(3, "enm_e3_horn_corsair_pike", 0.04f, 101.0f, 111.5f, 119.0f);
-                Spawn(3, "enm_e3_horn_bombardier", 3.30f, 109.5f);
+                Spawn(3, "enm_e3_horn_bombardier", 0.04f, 109.5f);
 
                 // Screen 4: Venetian wharf bastion guards
                 Spawn(4, "enm_e3_horn_corsair_pike", 0.04f, 132.8f);
