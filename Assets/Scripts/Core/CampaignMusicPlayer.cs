@@ -71,7 +71,9 @@ namespace EpochOfWar.Core
             instance = this;
             DontDestroyOnLoad(gameObject);
             SilenceSources();
-            musicSource = GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
+            if (!TryGetComponent(out musicSource))
+                musicSource = gameObject.AddComponent<AudioSource>();
+            musicSource.playOnAwake = false;
             musicSource.enabled = true;
             musicSource.loop = true;
             musicSource.spatialBlend = 0f;
